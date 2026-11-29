@@ -18,9 +18,9 @@ the hazards. Route choices favor fresh territory with further unclaimed neighbor
 and discourage immediately retracing a hop. Normal hops take 0.35–0.43 seconds;
 reduced-motion timing stays slower.
 
-Skulls, daggers, guns, whiskey bottles, and cigarettes ride on little coiled
-springs. The five symbols cycle through each wave, drawn as local Canvas shapes
-without text or external images. Their palette is dark gray-brown. They bounce
+Ivory skulls ride on little coiled springs. The skulls use rounded, shaded
+cartoon forms and highlights to match the sun, drawn as local Canvas shapes
+without text or external images. Their territory remains dark gray-brown. They bounce
 between cubes, compressing and extending their springs as they land and jump.
 Their shadows stay on the cubes beneath them; reduced motion removes the hops
 and deformation. Three to five arrive in a
@@ -32,14 +32,24 @@ both its current cube and its destination. No two hazards can occupy or move
 through the same square; a blocked hazard waits in place until one of its two
 upward routes opens. The sun intercepts hazards before they reach the summit.
 A yellow flag with two eyes and a simple smiling mouth is planted in the center of
-the summit cube, with open space above it. Three percentages stack in the
-top-left corner without labels: yellow territory, dark gray-brown territory, and purple
-unclaimed territory. Yellow or dark gray-brown wins only by claiming 100% of the heap.
+the summit cube, with open space above it. The background is a full-screen 100%
+vertical stacked bar: yellow at the bottom, dark gray-brown in the middle, and
+purple unclaimed space at the top. Band heights reflect exact cube shares, with
+smoothly moving boundaries and no visible numbers or labels. Reduced motion
+updates the band heights directly.
+Yellow or dark gray-brown wins only by claiming 100% of the heap.
 A win flashes the screen and starts a fresh heap. When the sun
 catches a hazard, it flattens
 that hazard without scoring separately. The character never falls from the
 bottom edge; it turns and climbs back into the heap. The match has no finish
 line.
+
+Click or tap the artwork (or focus it and press Enter or Space) to enable sound.
+The sun has a soft rising-and-falling hop note; the spring-mounted hazards have
+a quieter, lower hop. Catching a hazard makes a short filtered-noise squish.
+Sound is synthesized locally with Web Audio, starts only after interaction,
+and pauses when the page is hidden. Press `M` to mute or unmute. Muting persists
+through restarts and subsequent clicks.
 
 Press `R` to clear both scores and start a new match. With
 `prefers-reduced-motion` active, hops lose their arcs, trails and particles are

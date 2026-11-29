@@ -323,7 +323,7 @@ window.HMC_MANIFEST = {
       "type": "generative",
       "rating": 45,
       "thumbnail": "thumbnail.jpg",
-      "description": "A bouncing yellow sun and spring-mounted skulls, daggers, guns, whiskey bottles, and cigarettes repaint a cube pyramid beneath a smiley flag. Yellow, dark gray-brown, and purple percentages track claimed and unclaimed territory.",
+      "description": "A bouncing yellow sun and spring-mounted skulls repaint a cube pyramid beneath a smiley flag. A full-screen yellow, dark gray-brown, and purple background bar tracks territory shares.",
       "updated": "2026-11-16"
     },
     {
@@ -479,7 +479,7 @@ window.HMC_MANIFEST = {
       "type": "interactive",
       "rating": 30,
       "thumbnail": "thumbnail.png",
-      "description": "Frogs attempt a single broad lane of traffic with cars of varying sizes and speeds. Simple X marks record deaths; successful frogs leave through the far side.",
+      "description": "Frogs attempt a single broad lane of traffic with cars of varying sizes and speeds. Simple X marks record deaths; survivors pause, turn, and attempt the return crossing.",
       "updated": "2026-10-19"
     },
     {
@@ -794,6 +794,18 @@ window.HMC_MANIFEST = {
       "thumbnail": "thumbnail.png",
       "description": "Two saturated colors cycle through a 90-second hue circuit, starting with hot magenta and acid green. Bodies gather, reach and pinch over fixed stripes; openings detach and familiar silhouettes appear briefly. Every boundary reverses the colors. Click, Space or Enter pauses. S saves a frame.",
       "updated": "2026-11-15"
+    },
+    {
+      "slug": "064-block-rain",
+      "wip": true,
+      "title": "Block Rain",
+      "year": 2026,
+      "date": "2026-11-26",
+      "category": "games",
+      "type": "interactive",
+      "rejected": true,
+      "thumbnail": "thumbnail.png",
+      "description": "A drifting cloud rains showers of tiny tetrominoes. Pieces turn and steer into the growing pile. Click or press Space to pause. R restarts."
     }
   ]
 };

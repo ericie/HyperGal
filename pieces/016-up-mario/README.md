@@ -43,10 +43,9 @@ remain in the scene.
 
 ## Hazards
 
-Wooden barrels tumble in from above; spinning saw blades are bolted to some of
-the ledges, and stationary nozzles fire short horizontal flame bursts.
-All three knock a bag out the same way, and a knocked-out bag returns
-through the same spaced, below-leader entrances as everyone else.
+Wooden barrels tumble in from above. Some ledges carry patrolling blades or
+spiked wooden rollers, flamethrowers, or cannons. Defeated bags return through
+the same spaced, below-leader entrances as everyone else.
 
 Runners look ahead before moving: they forecast barrel rolls, ledge catches,
 and falls, then compare continuing, stopping, and retreating over the next
@@ -84,19 +83,26 @@ That reaction is deliberately late, so a cornered or committed bird still gets
 caught. Birds treat a bladed ledge as a slightly worse step than a clean one
 and route around it when there is a choice.
 
+### Spiked rollers
+
+Wooden staves and a plum-colored iron band cover each patrolling roller.
+The shell shakes before all seven spikes fly out in a fan. A flying spike
+knocks a runner down on contact. The bare shell is briefly safe to touch,
+then the spikes grow back for the next volley.
+
 ### Flamethrowers
 
 Small brass-and-coral nozzles stay bolted to stationary solid platforms. Each
 shows a pilot light and sparks for 0.65 seconds, fires for 0.55 seconds, then
-cools for several seconds. Jets point along the ledge and leave a clear refuge
-at the far end. Runners retreat from the warning and aim for landings beyond
+cools for several seconds. The flame blooms upward and rolls across the ledge, leaving room
+at the far end. A runner caught in the burst disappears in a puff of ash. Runners retreat from the warning and aim for landings beyond
 the full jet; they do not try to dodge a sustained flame with a tiny hop.
 The nozzle timing and placement replay with the seed.
 
 ### Warp pipes
 
-Mint and lilac pipes form matching pairs between stationary solid ledges.
-Runners approach a lower mouth, sink into it, and emerge a few ledges higher.
+Mint and lilac pipes stand on top of stationary solid ledges in matching pairs.
+Runners vault onto the raised rim, sink into the mouth, and emerge a few ledges higher.
 They check the destination for barrels, other runners, and an occupied pipe
 before entering, then recheck before emerging. A short cooldown prevents
 immediate return trips. Pipes share the same bounded world lifecycle as their
@@ -105,19 +111,11 @@ platforms; an exit that scrolls away disconnects its partner.
 The controllable runner can use either direction: stand at a mouth and press
 Down or S. Autopilot chooses upward trips.
 
-### Chained bear traps
+### Cannons
 
-Steel jaws and a short linked chain are bolted to some stationary solid ledges.
-Stepping on the pressure plate snaps the jaws shut around the runner's feet.
-A trapped runner stays alive, tugs against the fixed chain, and cannot walk,
-jump, warp, or be pushed free. Each trap catches one runner and stays sprung.
-Captives remain alive through passing hazards so they can be left behind as
-the free runners climb out of view.
-
-The camera and entrance rules follow the free pack. If everyone is caught,
-the view drifts upward until a new walk-in can take over. A captive is reused
-only after scrolling completely offscreen, through the usual hidden entrance;
-abandoned trap platforms are reclaimed with the rest of the world.
+A short fuse sparks before the cannon recoils and fires across its ledge.
+Runners can hop over the cannonball. A hit spends the shot and knocks the
+runner off its feet.
 
 ## World
 

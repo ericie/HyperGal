@@ -1,0 +1,11 @@
+{
+  "title": "Block Rain",
+  "year": 2026,
+  "date": "2026-11-26",
+  "category": "games",
+  "type": "interactive",
+  "wip": true,
+  "rejected": true,
+  "thumbnail": "thumbnail.png",
+  "description": "A drifting cloud rains showers of tiny tetrominoes. Pieces turn and steer into the growing pile. Click or press Space to pause. R restarts."
+}

@@ -61,9 +61,9 @@ colors:
 ## Scope
 
 Mode: Experience. One fixed, close overhead view of a finite group of frogs
-attempting to cross a single lane. The prior multi-lane highway and shuttle
-journeys are replaced by independent single-pass attempts. The only visible text
-is the requested surviving count: a bare number on the upper bank. No title,
+attempting to cross a single lane. Frogs make repeated crossings with independent
+departure times and pauses on each bank. The only visible text
+is the requested pair of bank counts: a bare number centered on each bank. No title,
 labels, controls, or other readouts appear inside the sketch.
 
 The renderer remains procedural Canvas 2D in one portable HTML file. The canvas
@@ -80,9 +80,10 @@ space, so enlarging the road does not stretch their movement or body proportions
 
 Frogs start in overlapping crowds on both banks, half on each. Lower-bank frogs
 head upward toward y = 2.85; upper-bank frogs head downward toward y = 1.15.
-Each successful frog keeps that direction, walks fully out through the opposite
-screen edge, and retires without a death mark. No frog returns for another pass.
-Rocks, flies, reproduction, and long-distance destination changes are removed.
+Each successful frog stops for 0.6–1.7 seconds, turns around over 0.4 seconds,
+then waits 1.5–5.5 seconds before the return attempt. Frogs remain on screen
+until hit; a success does not remove them from the group. Rocks, flies,
+reproduction, and long-distance destination changes are removed.
 
 ## Traffic and movement
 
@@ -112,16 +113,20 @@ same steering pose; queries do not mutate it. Steering can still fail.
 
 A finite group of `clamp(ceil(columns * 7 / 2) * 2, 24, 112)` frogs is visible immediately,
 split evenly between the lower bank at 92.5–97% of screen height and the upper
-bank at 3–7.5%. Initial body orientation faces toward the road. The upper crowd
-leaves space around the counter. All are active from
-the beginning, with individual initial hesitation of 0.12–1.32 seconds. No
+bank at 3–7.5%. Initial body orientation faces toward the road. Both crowds
+leave space around their centered counts. Initial departures use
+`0.7 + index * 1.8 + seededJitter * 0.45` seconds. The waiting crowd remains
+visible while frogs set off gradually. No
 admission clock, replacement, or population growth remains. Frogs may overlap
 freely; they do not reserve space or block each other's hops.
 
-The count begins at the initial group size and decreases exactly once per
-traffic death. Successes and exits in either direction remain counted. The upper-bank number
-uses muted dark ink, tabular numerals, and no label or panel. Resize preserves
-the original group and count. Starting a new round resets the count and paint.
+Two bank counts show living frogs physically on each bank: y >= 2.5 counts
+at the top and y <= 1.5 at the bottom. Frogs in the road count toward neither
+bank. Counts refresh as frogs move, arrive, or die. Each number is centered
+at 50% screen width, at 5.5% screen height for the top and 94.5% for the bottom.
+Use bold tabular numerals at `clamp(40px, 8vh, 96px)` in muted dark ink, with no
+label or panel. Leave a central gap in both starting crowds. Resize preserves
+the group and counts; a new round resets both.
 
 Hops take 0.24 seconds. Five candidate directions are up, down, left, right, and wait.
 Lengths cover 9–12% of the road height, requiring roughly nine to twelve jumps
@@ -145,15 +150,17 @@ increasing body chroma gradually over the short close-up journeys.
 Cars are transparent top-down plan drawings: a neutral body outline, four
 outlined tires, roof, front and rear glass, side glazing, and a hood seam.
 No filled body, filled windows, or shadow obscures the accumulated history. Frogs
-retain narrow anatomical bodies and folded articulated limbs. Body scale starts
-at 0.24 tiles and increases to 0.305 tiles on success before exit. Fixed ground
+retain narrow anatomical bodies and four distinct bent limbs. Each leg has one
+bend, with rounded joins and no forked toes. Hind feet stay behind the knees
+throughout the hop so the legs never fold over themselves. Body scale starts
+at 0.24 tiles and grows to `0.24 + 0.065 * sqrt(crossings)` with each success. Fixed ground
 fibers, mown bands, sparse clover, and wheel tracks belong to their surfaces.
 Do not add screen noise, independent environmental colors, or new decorative copy.
 
 ## History
 
 Movement leaves no trails, pause deposits, or revisit marks. Do not record or
-rasterize frog routes. Only traffic deaths leave stationary X marks impressions.
+rasterize frog routes. Only traffic deaths leave stationary X marks.
 
 Each death leaves a simple, upright X in the frog's color at the hit position.
 Each half-arm spans `tile * 0.08` on each axis, with stroke width
@@ -166,11 +173,20 @@ clearing them.
 
 ## Motion and verification
 
+Audio begins only after a tap, click, or key press. Resting and waiting frogs
+croak at independently varied intervals, with a global 0.55-second spacing.
+Hops trigger a short pitch sweep; deaths trigger filtered noise and a low thud.
+Each visible car has a looping filtered noise and engine voice, panned according
+to its horizontal position with a smooth volume swell during the pass.
+All sounds use Web Audio synthesis. Limit short effects to 18 concurrent voices,
+compress the master mix, and release nodes when finished. Hidden tabs stop all
+voices and suspend the context, then resume on return. Add no visible audio copy
+or controls over the artwork.
+
 Hidden tabs cancel animation frames and suspend the round; resuming does not
 catch up elapsed background time. Reduced motion makes hops immediate and retains traffic and simulation.
 
 `node scripts/check-many-frogs.mjs` verifies the 78% single-lane layout, per-car size/speed variation, following
-gaps, exact swept traffic intervals, a finite initial group and death-only countdown, one success per frog, exit in either direction without a
-death mark, actual traffic deaths, cardinal-only hop geometry, neutral cars, stationary X marks, retained death marks, hidden-tab pause,
+gaps, exact swept traffic intervals, a finite initial group and live bank counts, staggered starts, bank pauses, turns, repeated crossings, actual traffic deaths, cardinal-only hop geometry, neutral cars, stationary X marks, retained death marks, hidden-tab pause,
 responsive resize, counter-only visible text, and normal/reduced-motion lifecycle.
 Historical reviews and timing samples predate this single-lane composition.

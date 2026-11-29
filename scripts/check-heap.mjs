@@ -88,7 +88,7 @@ for (const reduced of [false, true]) {
     summitBreaches += sim.summitBreaches;
   }
 }
-assert.deepEqual([...seenIcons].sort(), ['cigarette', 'dagger', 'gun', 'skull', 'whiskey']);
+assert.deepEqual([...seenIcons].sort(), ['skull']);
 assert(shadowLandings > 1000, 'long matches exercise sustained hazards pressure');
 assert.equal(summitBreaches, 0, 'ordinary hops protect the summit throughout the sampled matches');
 console.log(JSON.stringify({ matches: 48, shadowLandings, summitBreaches, simultaneousThreats: 'passed', reducedMotion: 'passed' }));

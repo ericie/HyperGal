@@ -10,6 +10,9 @@
   };
   const SPEED = 66, GRAVITY = 294, LIFT = 157.5, ACCELERATION = 54, BUGGY_COUNT = 1, MAX_SAUCERS = 6;
   const CITY_SCALE = .9;
+  const TURRET_HALF_BASE = 10;
+  // A full wheelbase plus a short landing/takeoff beat between separate holes.
+  const PIT_LANDING_RUN = 40, MIN_CRATER_WIDTH = 22;
   const SHOT_SPEED = 320, MAX_BURSTS = 3, FIRE_GAP = .22;
   // Vivid warm arcade paints; no perimeter outline.
   const ROVER_COLORS = ['#ff792e', '#ed4c95', '#b271e5', '#ed5949'];
@@ -37,6 +40,9 @@
     {name:'offbeat',beats:[[0,'rock',11,1],[42,'rock',12,1],[146,'pit',26],[260,'rock',8,1],[280,'rock',6,1]]}
   ];
   const PARTS = {
+    wall: ['MMMMMMM','MMMMMMM','MMMMMMM','MMMMMMM','MMMMMMM'],
+    window: ['MMMMMM','MKKKKM','MKKKKM','MKKKKM','MMMMMM'],
+    cargo: Array(9).fill('MMMMMMMMMM'),
     wheel: ['..KKK..','.KKCKK.','KKCCCKK','KCCWCCK','KKCCCKK','.KKCKK.','..KKK..'],
     chassis: ['MMMMMMMMMMM','MMMMMMMMMMM','MMKKKKKMMMM','MMMMMMMMMMM'],
     cockpit: ['..MMMM..','.MWWWWM.','MWWWWWMM','MMMMMMMM'],
@@ -158,8 +164,9 @@
     return {x:target.x-SPEED*ahead,y:ground-(kind === 'turret' ? 9 : target.size*.5)};
   }
   function gunMuzzles(r) {
-    return [{x:r.x+25,y:ground-r.jump-10,vx:SHOT_SPEED,vy:0},
-      {x:r.x-4,y:ground-r.jump-28,vx:0,vy:-SHOT_SPEED}];
+    const direction=r.direction||1;
+    return [{x:r.x+25*direction,y:ground-r.jump-10,vx:SHOT_SPEED*direction,vy:0},
+      {x:r.x-4*direction,y:ground-r.jump-28,vx:0,vy:-SHOT_SPEED}];
   }
   function activeBurstCount() {
     return new Set(shots.filter(s=>!s.dead && s.burstId!==undefined).map(s=>s.burstId)).size;
@@ -210,10 +217,10 @@
     return first;
   }
 
-  function collision(x, lift, ahead = 0, margin = 0) {
+  function collision(x, lift, ahead = 0, margin = 0, groundAhead = ahead) {
     for (const o of obstacles) {
       if (o.dead) continue;
-      const ox = o.x - SPEED * ahead;
+      const ox = o.x - SPEED * groundAhead;
       if (o.kind === 'pit') {
         if(pitDepth(o)<=3)continue;
         if (lift < 3 + margin && [-10, 12].some(wheel => Math.abs(x + wheel - ox) < o.size / 2 - 1 + margin)) return o;
@@ -237,8 +244,11 @@
       } else {
         // The bomb's eventual crater scrolls after impact, like actual terrain.
         const impact = (-b.vy + Math.sqrt(b.vy * b.vy + 96 * (ground - b.y))) / 48;
-        const pitX = b.x + b.vx * impact - SPEED * (ahead - impact);
-        if (lift < 3 + margin && [-10, 12].some(wheel => Math.abs(x + wheel - pitX) < 18 + margin)) return b;
+        const width=b.type==='dart'?28:b.type==='carrier'?40:38;
+        const pit=pitPlacement(b.x+b.vx*impact,width,impact);
+        if(!pit)continue;
+        const pitX=pit.x-SPEED*(ahead-impact);
+        if (lift < 3 + margin && [-10, 12].some(wheel => Math.abs(x + wheel - pitX) < pit.size/2-1+margin)) return b;
       }
     }
     return null;
@@ -264,9 +274,10 @@
         if(safe)plan.speed=preferred;
       }
     }
-    if(r.generation===0) {
-      // The beginner reacts to nearby hazards, but does not rehearse landings
-      // or predict the craters that airborne bombs will leave.
+    const approachingPit=obstacles.some(o=>!o.dead && o.kind==='pit' && pitDepth(o)>3 && o.x>r.x-35 && o.x<r.x+200);
+    if(r.generation===0 && !approachingPit) {
+      // Simple rock reactions remain; ditch crossings rehearse their landing
+      // from the first life instead of relying on a proximity-triggered hop.
       const preferred=Math.max(-10,Math.min(12,(cruiseX(time)-r.x)*.5));
       r.vx=approach(r.vx,preferred,ACCELERATION*dt);
       r.x=patrolX(r.x+r.vx*dt);r.wheelTravel+=r.vx*dt;
@@ -328,50 +339,97 @@
       r.velocity = LIFT; r.jump = .1; jumps++; r.jumps++;if(plan)plan.launched=true;
     }
   }
-  function explode(r, hazard) {
-    if (phase !== 'driving') return;
-    phase = 'settling'; cycle = {parts: [], buildings: [], origin: null, age: 0, still: 0};
-    r.lastCrash = {kind: hazard.kind || 'bomb', time, x: r.x, lift: r.jump};
-    const inherited = r.vx;
-    r.crashTime = 1; deaths++; r.deaths++; r.vx = 0;
-    burst(r.x, ground - r.jump - 7, 28);
+  function protectGroundEdge(r,dt) {
+    if(r.jump>0 || (r.maneuver && !r.maneuver.launched))return;
+    const edge=o=>o.x-(o.kind==='pit'?o.size/2+12:16+o.size*.6);
+    const hazard=obstacles.filter(o=>!o.dead && o.kind==='pit' && pitDepth(o)>3 && o.x+o.size/2>r.x-10)
+      .sort((a,b)=>edge(a)-edge(b))[0];
+    if(!hazard || edge(hazard)-r.x>Math.max(12,(SPEED+r.vx)*.2))return;
+    // A tight island or a later threat can invalidate every broad-buffer plan.
+    // At the lip, rehearse the real wheel footprint and take the safest hop;
+    // never interpret "no perfect route" as permission to drive into the hole.
+    const preferred=Math.max(-10,Math.min(12,(cruiseX(time+.35)-r.x)*.5));
+    let best=null;
+    for(const speed of [preferred,-20,-10,0,8,16,24,36,48]) {
+      let x=r.x,vx=r.vx,lift=.1,vy=LIFT,survived=0,simulatedJumps=1;
+      const horizon=2*LIFT/GRAVITY+.36;
+      for(let frame=0;frame*dt<=horizon;frame++) {
+        if(frame>0){vx=approach(vx,speed,ACCELERATION*dt);x=Math.max(20,Math.min(w*.42,x+vx*dt));}
+        // A short solid island can support another real takeoff; do not score
+        // it as a dead end merely because it cannot hold .36s of standing still.
+        if(frame>0 && lift===0 && simulatedJumps<2 && obstacles.some(o=>!o.dead && o.kind==='pit' && pitDepth(o)>3
+          && o.x-SPEED*frame*dt+o.size/2>x-10 && edge(o)-SPEED*frame*dt-x<=Math.max(12,(SPEED+vx)*.2))) {
+          lift=.1;vy=LIFT;simulatedJumps++;
+        }
+        lift=Math.max(0,lift+vy*dt-GRAVITY*dt*dt/2);vy=lift?vy-GRAVITY*dt:0;
+        if(collision(x,lift,(frame+1)*dt,.5,frame*dt))break;
+        survived=(frame+1)*dt;
+      }
+      const score=survived*1000-Math.abs(speed-preferred)*.1;
+      if(!best||score>best.score)best={speed,score};
+    }
+    r.velocity=LIFT;r.jump=.1;jumps++;r.jumps++;
+    r.maneuver={speed:best.speed,focus:hazard,seen:new Set([...bombs,...turretShots]),
+      launchAt:time,until:time+2*LIFT/GRAVITY+.3,launched:true};
+  }
+  function scatterRover(r) {
+    const inherited=r.vx;
+    burst(r.x,ground-r.jump-7,28);
     const pieces = [['wheel',-10,-3],['wheel',0,-3],['wheel',12,-3],
       ['chassis',-8,-8],['chassis',6,-9],['cockpit',2,-14],
       ['cannon',15,-10],['mast',-4,-22],['axle',-3,-4],['panel',-13,-11]];
+    const parts=[];
     pieces.forEach(([kind, dx, dy], i) => {
       const angle = i * 2.399963 + rand(-.16, .16), speed = rand(75, 155);
       const color = kind === 'wheel' ? r.tireColors[i] : r.color;
       const palette = kind === 'wheel'
         ? {K: color, C: C.black, W: color, M: color}
         : {K: C.black, C: color, W: r.windowColor, M: color};
-      const part = {kind, color, palette, x: r.x + dx, y: ground - r.jump + dy,
+      const part = {kind, color, palette, x: r.x + dx*(r.direction||1), y: ground - r.jump + dy,
         // The camera has stopped; the blast spreads out from the crash.
         vx: Math.cos(angle) * speed + inherited * .25,
         vy: Math.sin(angle) * speed, angle: rand(0, Math.PI * 2),
         spin: rand(5, 14) * (i % 2 ? -1 : 1), bounces: 0, settled: false};
-      wreck.push(part); cycle.parts.push(part);
+      wreck.push(part); parts.push(part);
     });
-    r.jump = 0; r.velocity = 0; r.shotClock = .25;
+    // One heavy seed box survives the blast and founds the whole cluster.
+    const cargoX=r.x-12.5,home=w*.18-24;
+    const cargo={kind:'cargo',color:r.color,palette:{K:C.black,C:r.color,W:r.windowColor,M:r.color},
+      x:cargoX,y:ground-r.jump-17,vx:Math.max(-90,Math.min(90,(home-cargoX)/1.2)),
+      vy:-75,angle:0,spin:1.8,bounces:0,settled:false};
+    wreck.push(cargo);parts.push(cargo);
+    return parts;
+  }
+  function beginWreckCycle() {
+    if(phase==='driving') {
+      phase='settling';cycle={parts:[],buildings:[],origin:null,age:0,still:0,graves:[],playerLost:false};
+    }
+  }
+  function explode(r, hazard) {
+    if(r.crashTime || (phase!=='driving' && !(phase==='settling' && cycle && !cycle.playerLost)))return;
+    beginWreckCycle();cycle.playerLost=true;
+    r.lastCrash={kind:hazard.kind||'bomb',time,x:r.x,lift:r.jump};
+    r.crashTime=1;deaths++;r.deaths++;
+    const parts=scatterRover(r);cycle.parts.push(...parts);cycle.graves.push({parts,player:true,rover:r});
+    r.vx=0;r.jump=0;r.velocity=0;r.shotClock=.25;
   }
   function startGrowth() {
-    const candidates = cycle.parts.filter(p => p.x >= 44 && p.x <= w - 88);
-    const roots = candidates.length ? candidates : cycle.parts;
-    const originRoot = [...roots].sort((a,b) =>
-      ((a.kind === 'chassis' ? 0 : 20) + Math.abs(a.x-w*.45)*.1) -
-      ((b.kind === 'chassis' ? 0 : 20) + Math.abs(b.x-w*.45)*.1))[0];
-    cycle.buildings = cycle.parts.map((part, i) => {
-      const spawn = part === originRoot;
-      const x = spawn ? Math.max(44, Math.min(w*.23, part.x)) : part.x;
-      const deck = spawn ? Math.max(14, ...obstacles.filter(o => !o.dead && (o.kind === 'rock' || o.kind === 'turret') && o.x > x-35 && o.x < x+90).map(o => o.size+7)) : 0;
-      const b = {x, base: part.y + partBounds(part)[1]/2, source: part,
-        color: part.color, height: spawn ? 34 : CITY_SCALE*3*(part.kind === 'wheel' ? 64+i*8 : 36+i%4*8),
-        width: spawn ? 44 : CITY_SCALE*3*(14 + i%3*4), style:mod(i*3+deaths+Math.floor(scroll/200),5), tiers: part.kind === 'wheel' ? 2 : 3,
-        spawn, deck, door: 0, growth: 0, delay: spawn ? 0 : i*.045};
-      part.building = b;
-      if (spawn) cycle.origin = b;
-      grownBuildings.push(b);
-      return b;
-    });
+    cycle.buildings=[];
+    for(const grave of cycle.graves) {
+      const part=grave.parts.find(p=>p.kind==='cargo');
+      // Three folded modules telescope out from this single physical box.
+      const buildings=[[20,44,34],[-16,24,40],[-40,20,30]].map(([offset,width,height],i)=>{
+        const spawn=i===0,x=part.x+offset;
+        const deck=spawn?Math.max(14,...obstacles.filter(o=>!o.dead&&(o.kind==='rock'||o.kind==='turret')&&o.x>x-35&&o.x<x+90).map(o=>o.size+7)):0;
+        const b={x,offset,base:part.y+partBounds(part)[1]/2,source:part,color:part.color,
+          width,height,style:mod(i*3+deaths+Math.floor(scroll/200),5),tiers:3,
+          spawn,fort:true,deck,door:0,growth:0,delay:0};
+        if(spawn){cycle.origin=b;part.building=b;}
+        grownBuildings.push(b);return b;
+      });
+      part.buildings=buildings;
+      cycle.buildings.push(...buildings);
+    }
     phase = 'growing'; cycle.age = 0;
   }
   function updateCycle(dt) {
@@ -382,11 +440,11 @@
       cycle.still = atRest ? cycle.still + dt : 0;
       if (cycle.still >= .35) startGrowth();
     } else if (phase === 'growing') {
-      cycle.buildings.forEach(b => b.growth = Math.max(0, Math.min(1, (cycle.age-b.delay)/2.6)));
+      cycle.buildings.forEach(b => b.growth = Math.max(0, Math.min(1, (cycle.age-b.delay)/3.4)));
       fillCityGround(cycle.buildings);
       if (cycle.buildings.every(b => b.growth === 1)) {
         const previous=rovers[0],r=makeRover(0,previous.generation+1);
-        r.x=buildingExit(cycle.origin)-44;r.jump=cycle.origin.deck;
+        r.x=buildingExit(cycle.origin)-44;r.jump=cycle.origin.deck;r.homeBuilding=cycle.origin;
         rovers[0]=r;phase='emerging';cycle.age=0;
       }
     } else if (phase === 'emerging') {
@@ -405,9 +463,12 @@
     for(const hazard of obstacles) {
       if(hazard.dead)continue;
       for(const b of buildings) {
-        if(b.growth<=0)continue;
-        const g=1-(1-b.growth)**3,width=b.width*(.35+.65*g);
-        const left=b.x-width*.45,right=b.x+width*.55;
+        const g=buildingGrowth(b);if(g<=0)continue;
+        const width=partBounds(b.source||{kind:'chassis',angle:0})[0]*(1-g)+b.width*g;
+        // A garage clears the short departure apron as its walls expand, so
+        // the replacement cannot roll off its deck into an untouched hole.
+        const departure=b.spawn?22+SPEED*Math.sqrt(2*(b.deck??14)/GRAVITY):0;
+        const center=buildingX(b,g),left=center-width*.45,right=center+width*.55+departure*g;
         const half=hazard.size*(hazard.kind==='pit' ? .5 : .65);
         if(hazard.x+half<=left-18 || hazard.x-half>=right+18)continue;
         if(!hazard.cityBlast) {
@@ -422,7 +483,47 @@
     obstacles=obstacles.filter(o=>!o.dead);
     // Foundations rise with the restored ground instead of staying sunken in
     // the crater where their source parts originally settled.
-    buildings.forEach(b=>{b.base=Math.min(b.base,terrainY(b.x));});
+    buildings.forEach(b=>{b.base=Math.min(b.base,terrainY(buildingX(b)));});
+    for(const source of new Set(buildings.map(b=>b.source).filter(p=>p?.buildings)))
+      source.y=Math.min(source.y,terrainY(source.x)-partBounds(source)[1]/2);
+  }
+
+  function smashBuilding(b,r) {
+    if(b.dead)return;
+    b.dead=true;
+    const floor=b.spawn?ground-b.deck:b.base,top=floor-b.height;
+    // Wall plates and window frames keep the city's paint. A separate,
+    // deterministic spray leaves the patrol's hazard random stream alone.
+    for(let i=0;i<18;i++) {
+      const angle=i*2.399963, speed=55+(i%5)*18;
+      const x=b.x+((i%5)/4-.5)*b.width*.8,y=top+(Math.floor(i/5)+.5)/4*b.height;
+      wreck.push({kind:i%4===1?'window':'wall',color:b.color,x,y,
+        vx:Math.cos(angle)*speed+(r.direction||1)*30,vy:Math.sin(angle)*speed-35,
+        angle,spin:(i%2?1:-1)*(4+i%4),bounces:0,settled:false});
+      sparks.push({x,y,vx:Math.cos(angle)*45,vy:Math.sin(angle)*45-20,life:.25+(i%4)*.08,
+        color:i%3?b.color:C.yellow});
+    }
+    // Shared roots survive individual demolitions until the last module falls.
+    if(!grownBuildings.some(other=>other!==b&&!other.dead&&other.source===b.source))
+      wreck=wreck.filter(p=>p!==b.source);
+  }
+  function updateCityContacts() {
+    if(phase!=='driving')return;
+    for(const r of rovers) {
+      if(r.crashTime || r.dead)continue;
+      const home=r.homeBuilding;
+      if(r.homeBuilding && r.x-22>buildingExit(r.homeBuilding))delete r.homeBuilding;
+      for(const b of grownBuildings) {
+        // Keep the outgoing swept segment exempt on the frame it clears home.
+        if(b.dead || b.growth<1 || home===b)continue;
+        const floor=b.spawn?ground-b.deck:b.base,top=floor-b.height;
+        const base=Math.max(floor,b.base),center=(top+base)/2;
+        const hit=segmentBox((r.prevX??r.x)-(b.prevX??b.x),(r.prevY??ground-r.jump-10)-center,
+          r.x-b.x,ground-r.jump-10-center,b.width/2+22,(base-top)/2+13);
+        if(hit!==null)smashBuilding(b,r);
+      }
+    }
+    grownBuildings=grownBuildings.filter(b=>!b.dead);
   }
 
   function resize() {
@@ -444,7 +545,7 @@
       sparks.forEach(p => {p.x *= scale; p.y += shift;});
       wreck.forEach(p => {p.x *= scale; p.y += shift;});
       grownBuildings.forEach(b => {
-        b.x = b.spawn ? Math.max(44, Math.min(w*.23, b.x*scale)) : b.x*scale;
+        b.x *= scale;
         b.base += shift;
       });
       depthLayers.forEach((layer,i)=>{
@@ -459,18 +560,55 @@
       beginWave(true);
       makeDepthLayers();
     }
+    removeUnsupportedTurrets();
     draw();
   }
   function burst(x, y, n = 12) {
     const colors = [C.red, C.yellow, C.magenta, C.white];
     for (let i = 0; i < n; i++) sparks.push({x, y, vx: rand(-45, 45), vy: rand(-65, 20), life: rand(.2, .65), color: colors[i % colors.length]});
   }
+  function pitPlacement(x,size,ahead=0) {
+    const pits=obstacles.filter(o=>!o.dead&&o.kind==='pit');
+    const px=o=>o.x-SPEED*ahead;
+    const near=pits.find(o=>Math.abs(px(o)-x)<(o.size+size)/2);
+    const center=near?px(near):x;
+    let width=Math.min(40,near?Math.max(near.size,size):size);
+    for(const o of pits) {
+      if(o===near || pitDepth(o)<=3)continue;
+      width=Math.min(width,2*(Math.abs(px(o)-center)-o.size/2-PIT_LANDING_RUN));
+    }
+    // A blast may scar the surface instead of excavating a landing island.
+    // Existing open holes never shrink or move to satisfy this rule.
+    if(near && pitDepth(near)>3)width=Math.max(near.size,width);
+    if(width<MIN_CRATER_WIDTH)return null;
+    return {x:center,size:width,near};
+  }
   function crater(x, size) {
-    const near = obstacles.find(o => o.kind === 'pit' && Math.abs(o.x - x) < (o.size + size) / 2);
-    if (near) {near.size = Math.min(40, Math.max(near.size, size));near.fill=0;near.cityBlast=false;}
-    else obstacles.push({x, kind: 'pit', size, bomb: true});
-    obstacles.forEach(o => {if ((o.kind === 'rock' || o.kind === 'turret') && Math.abs(o.x - x) < size / 2) o.dead = true;});
+    const placement=pitPlacement(x,size);
+    if(placement) {
+      if(placement.near){placement.near.size=placement.size;placement.near.fill=0;placement.near.cityBlast=false;}
+      else obstacles.push({x:placement.x,kind:'pit',size:placement.size,bomb:true});
+    }
+    for(const o of obstacles) {
+      if(o.kind==='rock' && Math.abs(o.x-x)<size/2)o.dead=true;
+      if(o.kind==='turret' && Math.abs(o.x-x)<size/2+TURRET_HALF_BASE)destroyTurret(o);
+    }
+    removeUnsupportedTurrets();
     craters++; burst(x, ground, 22);
+  }
+  function hasTurretFooting(x) {
+    return !obstacles.some(o=>!o.dead && o.kind==='pit' && pitDepth(o)>0
+      && Math.abs(o.x-x)<o.size/2+TURRET_HALF_BASE);
+  }
+  function destroyTurret(t) {
+    if(t.dead)return;
+    t.dead=true;t.hp=0;t.flash=0;
+    burst(t.x,ground-9,18);
+  }
+  function removeUnsupportedTurrets() {
+    for(const o of obstacles)if(o.kind==='turret' && !o.dead && !hasTurretFooting(o.x))destroyTurret(o);
+    // Remove immediately: neither rendering nor firing gets one hovering frame.
+    obstacles=obstacles.filter(o=>o.kind!=='turret'||!o.dead);
   }
   function pitDepth(o) {return Math.min(28,o.size*.7)*(1-(o.fill??0));}
   function pitProfile(o) {
@@ -519,7 +657,7 @@
           p.spin = p.kind === 'wheel' ? p.vx / 3.5 : approach(p.spin, 0, 18 * dt);
           if (Math.abs(p.vx) < 2 && Math.abs(p.spin) < .6) {
             p.vx = 0; p.spin = 0; p.settled = true;
-            p.angle = Math.round(p.angle / (Math.PI / 2)) * (Math.PI / 2);
+            p.angle = p.kind==='cargo'?0:Math.round(p.angle / (Math.PI / 2)) * (Math.PI / 2);
             p.y = floor - partBounds(p)[1] / 2;
           }
         }
@@ -562,12 +700,27 @@
   function spawnGroundPattern(index=groundPattern++) {
     const pattern=GROUND_PATTERNS[mod(index,GROUND_PATTERNS.length)];
     for(const [offset,kind,size,hp]of pattern.beats) {
-      obstacles.push({x:w+35+offset,kind,size,hp,chip:kind==='rock'&&size<10,pattern:pattern.name,beat:offset});
+      const x=w+35+offset;
+      if(kind==='pit') {
+        const placement=pitPlacement(x,size);
+        if(!placement || placement.near)continue;
+        obstacles.push({x,kind,size:placement.size,pattern:pattern.name,beat:offset});
+      }else obstacles.push({x,kind,size,hp,chip:size<10,pattern:pattern.name,beat:offset});
     }
+    removeUnsupportedTurrets();
     return (pattern.beats[pattern.beats.length-1][0]+rand(198,264))/SPEED;
+  }
+  function turretRockConflict(x,rock) {
+    // Use the drawn rock footprint, including the wider chip profile, rather
+    // than its nominal half-size. Reserve room for the turret and its barrel.
+    const halfWidth=rock.size*(rock.chip?.78:.65)+.4;
+    const clearance=Math.max(rock.size/2+32,halfWidth+18);
+    return Math.abs(rock.x-x)<clearance;
   }
   function spawnTurret(x = w+35) {
     if (obstacles.filter(o => !o.dead && o.kind === 'turret').length >= 3) return null;
+    if (!hasTurretFooting(x)) return null;
+    if (obstacles.some(o=>!o.dead && o.kind==='rock' && turretRockConflict(x,o)))return null;
     if (obstacles.some(o => !o.dead && Math.abs(o.x-x)<o.size/2+32)) return null;
     if (grownBuildings.some(b => Math.abs(b.x-x)<(b.spawn ? 50 : b.width/2+22))) return null;
     const turret = {kind:'turret',x,size:18,hp:3,aim:-Math.PI,fireClock:.65,flash:0,hit:0};
@@ -575,6 +728,7 @@
     return turret;
   }
   function updateTurrets(dt) {
+    removeUnsupportedTurrets();
     for (const t of obstacles) if (t.kind === 'turret') {
       t.flash = Math.max(0,t.flash-dt); t.hit = Math.max(0,t.hit-dt);
     }
@@ -601,7 +755,23 @@
       }
     }
   }
+  function updateRound(s,dt) {
+    if(s.dead)return;
+    if(s.fresh){s.fresh=false;return;}
+    s.prevX=s.x;s.prevY=s.y;s.x+=s.vx*dt;s.y+=s.vy*dt;
+    s.life=(s.life??2.4)-dt;
+    const impact=shotImpact(s);
+    if(!impact)return;
+    const hit=impact.target;s.x=s.prevX+(s.x-s.prevX)*impact.t;s.y=s.prevY+(s.y-s.prevY)*impact.t;
+    s.dead=true;s.hit=true;
+    if(impact.kind==='rock'||impact.kind==='turret') {
+      hit.hp--;hit.dead=hit.hp<=0;if(impact.kind==='turret')hit.hit=.12;
+    }else if(impact.kind==='ufo'){hit.hp=(hit.hp??1)-1;hit.hit=.12;hit.dead=hit.hp<=0;}
+    else hit.dead=true;
+    burst(s.x,s.y,hit.dead?12:4);
+  }
   function update(dt) {
+    for(const actor of rovers){actor.prevX=actor.x;actor.prevY=ground-actor.jump-10;}
     obstacles.forEach(o => {o.prevX=o.x;o.prevY=ground-o.size/2;});
     ufos.forEach(u => {u.prevX=u.x;u.prevY=ufoY(u);});
     bombs.forEach(b => {b.prevX=b.x;b.prevY=b.y;});
@@ -614,15 +784,19 @@
     scroll += travel;
     updateDepthLayers(dt,travel);
     obstacles.forEach(o => o.x -= travel);
-    grownBuildings.forEach(b => b.x -= travel);
+    grownBuildings.forEach(b => {b.prevX=b.x;b.x-=travel;});
     if (phase === 'driving') {
       drive(r, dt);
+      protectGroundEdge(r,dt);
       if (r.jump > 0) {
         r.jump += r.velocity * dt - GRAVITY * dt * dt / 2;
         r.velocity -= GRAVITY * dt;
         if (r.jump <= 0) {r.jump = 0; r.velocity = 0;}
       }
+    }else if(phase==='settling' && !r.crashTime && r.jump>0) {
+      r.jump=Math.max(0,r.jump+r.velocity*dt-GRAVITY*dt*dt/2);r.velocity=r.jump?r.velocity-GRAVITY*dt:0;
     }
+    updateCityContacts();
     if (phase === 'driving') obstacleClock -= dt;
     if (phase==='driving' && obstacleClock<=0)obstacleClock=spawnGroundPattern();
     updateTurrets(dt);
@@ -644,26 +818,11 @@
     });
     turretShots.forEach(s => {s.x += s.vx*dt-travel; s.y += s.vy*dt;});
     if (phase === 'driving') fireWeapons(r,dt);
-    for (const s of shots) {
-      if (s.fresh) {s.fresh=false;continue;}
-      s.prevX=s.x;s.prevY=s.y;s.x+=s.vx*dt;s.y+=s.vy*dt;
-      s.life=(s.life ?? 2.4)-dt;
-      const impact=shotImpact(s);
-      if (!impact) continue;
-      const hit=impact.target;
-      s.x=s.prevX+(s.x-s.prevX)*impact.t;s.y=s.prevY+(s.y-s.prevY)*impact.t;
-      if (impact.kind==='rock' || impact.kind==='turret') {
-        hit.hp--;hit.dead=hit.hp<=0;if(impact.kind==='turret')hit.hit=.12;
-      } else if (impact.kind==='ufo') {
-        hit.hp=(hit.hp ?? 1)-1;hit.hit=.12;hit.dead=hit.hp<=0;
-      } else hit.dead=true;
-      s.dead=true;s.hit=true;
-      burst(s.x,s.y,hit.dead?12:4);
-    }
+    for(const s of shots)updateRound(s,dt);
     // Hits are physical, never a random chance to die. Late bomb impacts and
     // impossible landings can beat the planner; routine hazards should not.
     for (const r of rovers) {
-      const hit = phase === 'driving' && collision(r.x, r.jump);
+      const hit = (phase==='driving' || phase==='settling'&&cycle&&!cycle.playerLost) && collision(r.x, r.jump);
       if (hit) explode(r, hit);
     }
     shots = shots.filter(s => !s.dead && s.life > 0 && s.x > -10 && s.x < w + 10 && s.y > -10 && s.y < h + 10);
@@ -700,85 +859,59 @@
   }
   function shape(points,color,step=1) {inkPath(points,color,null);}
   function alienWindow(x,y,width,height,variant,paint) {
-    const ink=paint.ink||C.black,rim=paint.light||tint(paint.body,.48);
+    const ink=paint.ink||C.black,rim=paint.light||tint(paint.body,.35);
+    // Fitted gaskets: concentric geometry and an even wall around the glass.
+    if(width<1.5 || height<1.5)return;
     ctx.save();ctx.translate(x,y);
-    const aperture=q=>{
-      if(variant%3===0) {
-        // An asymmetrical kidney aperture, with a tight inset rim.
-        q.moveTo(-width*.34,-height*.5);
-        q.bezierCurveTo(width*.32,-height*.7,width*.64,-height*.22,width*.25,height*.03);
-        q.bezierCurveTo(-width*.05,height*.15,width*.24,height*.58,-width*.23,height*.5);
-        q.bezierCurveTo(-width*.58,height*.38,-width*.57,-height*.25,-width*.34,-height*.5);
-      }else if(variant%3===1) {
-        q.moveTo(-width*.4,-height*.3);q.quadraticCurveTo(-width*.14,-height*.57,width*.35,-height*.5);
-        q.lineTo(width*.47,height*.31);q.quadraticCurveTo(width*.14,height*.56,-width*.24,height*.45);q.closePath();
-      }else{
-        q.moveTo(-width*.42,height*.45);q.lineTo(-width*.29,-height*.32);
-        q.bezierCurveTo(-width*.1,-height*.66,width*.4,-height*.55,width*.42,-height*.07);
-        q.lineTo(width*.32,height*.43);q.closePath();
-      }
+    const frame=(ww,hh,fill,stroke)=>{
+      const shape=mod(variant,3);
+      if(shape===0)box(-ww/2,-hh/2,ww,hh,fill,stroke,Math.min(ww,hh)*.48,.55);
+      else if(shape===1) {
+        const cut=Math.min(ww,hh)*.24;
+        inkPath([[-ww/2+cut,-hh/2],[ww/2-cut,-hh/2],[ww/2,-hh/2+cut],
+          [ww/2,hh/2-cut],[ww/2-cut,hh/2],[-ww/2+cut,hh/2],[-ww/2,hh/2-cut],[-ww/2,-hh/2+cut]],fill,stroke,.55);
+      }else box(-ww/2,-hh/2,ww,hh,fill,stroke,Math.min(ww,hh)*.13,.55);
     };
-    curve(aperture,ink,ink,1.6);curve(aperture,ink,rim,.75);
-    if(variant%3===2){line(-width*.02,-height*.37,width*.07,height*.42,rim,.65);line(width*.05,-height*.04,width*.34,-height*.12,rim,.55);}
+    frame(width,height,rim,ink);
+    const inset=Math.min(.9,width*.18,height*.18);
+    frame(width-inset*2,height-inset*2,ink,null);
+    if(width>7 && height>5)line(0,-height*.32,0,height*.32,rim,.55);
     ctx.restore();
   }
   function cityTower(x,base,height,width,tiers,paint=null,style=0) {
     const p=paint||{body:C.green,ink:C.shade,shade:C.shade,light:C.middleLight,mono:true};
-    const body=p.body,ink=p.ink||C.black,shadow=p.shade||darkenPaint(body),light=p.light||tint(body,.45);
-    let podIndex=0;
+    const body=p.body,ink=p.ink||C.black;
     const pod=(cx,cy,span,tall)=>{
-      if(!p.mono)tall=Math.min(tall,span*.42);
-      curve(q=>{q.moveTo(cx-span*.5,cy+tall*.12);q.bezierCurveTo(cx-span*.58,cy-tall*.6,cx-span*.27,cy-tall*.9,cx+span*.03,cy-tall*.9);q.bezierCurveTo(cx+span*.46,cy-tall*.95,cx+span*.6,cy-tall*.24,cx+span*.46,cy+tall*.18);q.bezierCurveTo(cx+span*.25,cy+tall*.54,cx-span*.3,cy+tall*.52,cx-span*.5,cy+tall*.12);q.closePath();},body,ink,.7);
-      if(p.mono) {
-        const count=Math.max(2,Math.min(5,Math.floor(span/7)));
-        for(let i=0;i<count;i++)oval(cx+(i-(count-1)/2)*span*.65/count,cy-tall*.27,Math.max(.4,span*.018),Math.max(.6,tall*.07),ink,null);
-      }else{
-        const count=span>32?3:2,variant=style+podIndex++;
-        for(let i=0;i<count;i++) {
-          const offset=(i-(count-1)/2)*span*.23;
-          const wh=tall*(i===0?.62:i===1?.82:.45);
-          alienWindow(cx+offset,cy-tall*(i===1?.22:.3),Math.max(2.3,span*(i===0?.105:.13)),Math.max(2.8,wh),variant+i,{...p,ink,light});
-        }
-        // Short offset seams suggest assembled chambers, rather than mouths.
-        if(variant%2===0)inkPath([[cx+span*.29,cy],[cx+span*.32,cy+tall*.2],[cx+span*.22,cy+tall*.3]],null,ink,.4,false);
-      }
+      // Symmetric pressure chambers with one clean equatorial joint.
+      oval(cx,cy,span*.5,tall*.5,body,ink,.6);
+      const count=Math.max(2,Math.min(5,Math.floor(span/6)));
+      for(let i=0;i<count;i++)box(cx+(i-(count-1)/2)*span*.62/count-.55,cy-tall*.12,1.1,Math.max(1,tall*.16),ink,null,.2);
+      if(tall>5)line(cx-span*.39,cy+tall*.22,cx+span*.39,cy+tall*.22,ink,.4);
     };
     const stem=(cx,top,span=width*.24)=>{
-      if(!p.mono)span*=1.3;
-      curve(q=>{q.moveTo(cx-span*.7,base);q.bezierCurveTo(cx-span*1.2,base-height*.23,cx-span*.2,base-height*.34,cx-span*.68,base-height*.46);q.bezierCurveTo(cx-span*.95,base-height*.59,cx-span*.28,top+8,cx-span*.5,top);q.lineTo(cx+span*.45,top);q.bezierCurveTo(cx+span*.24,top+10,cx+span*.96,base-height*.56,cx+span*.65,base-height*.43);q.bezierCurveTo(cx+span*.25,base-height*.29,cx+span*.9,base-height*.15,cx+span*.7,base);if(!p.mono)q.closePath();},body,ink,.7);
+      // Parallel structural risers; the foundation stays open below the hill.
+      curve(q=>{q.moveTo(cx-span*.6,base);q.lineTo(cx-span*.45,top);q.lineTo(cx+span*.45,top);q.lineTo(cx+span*.6,base);},body,ink,.6);
+      for(const t of [.3,.66])box(cx-span*.72,base+(top-base)*t,span*1.44,1.5,body,ink,.25,.45);
     };
     if(style===2) {
-      stem(x-width*.26,base-height*.72,width*.22);stem(x+width*.25,base-height*.9,width*.22);
-      pod(x-width*.26,base-height*.66,width*.48,height*.12);pod(x+width*.25,base-height*.83,width*.53,height*.13);
-      box(x-width*.17,base-height*.42,width*.4,height*.045,body,ink,1,.55);
-    } else if(style===3) {
-      stem(x,base-height*.72,width*.3);pod(x,base-height*.68,width,height*.24);
-
-    } else if(style===1) {
-      stem(x,base-height*.82,width*.45);
-      for(let i=0;i<3;i++)pod(x+(i%2?width*.12:-width*.1),base-height*(.23+i*.25),width*(.98-i*.17),height*.12);
-    } else if(style===4) {
+      stem(x-width*.26,base-height*.72,width*.19);stem(x+width*.25,base-height*.9,width*.19);
+      box(x-width*.17,base-height*.42,width*.4,height*.045,body,ink,.4,.45);
+      pod(x-width*.26,base-height*.66,width*.48,height*.13);pod(x+width*.25,base-height*.83,width*.53,height*.14);
+    }else if(style===3) {
+      stem(x,base-height*.72,width*.25);pod(x,base-height*.68,width,height*.24);
+    }else if(style===1) {
+      stem(x,base-height*.82,width*.35);
+      for(let i=0;i<3;i++)pod(x,base-height*(.23+i*.25),width*(.98-i*.17),height*.13);
+    }else if(style===4) {
       stem(x,base-height*.9,width*.23);
-      for(let i=0;i<3;i++)pod(x+(i%2?-width*.2:width*.13),base-height*(.2+i*.28),width*(.68+i*.08),height*.1);
-    } else {
+      for(let i=0;i<3;i++)pod(x+(i%2?-width*.17:width*.12),base-height*(.2+i*.28),width*(.68+i*.08),height*.12);
+    }else {
       stem(x,base-height*.86,width*.28);
-      for(let i=0;i<tiers;i++)pod(x+Math.sin(i*2.3)*width*.08,base-height*(.2+i*(.64/Math.max(1,tiers-1))),width*(1-i*.12),height*.115);
+      for(let i=0;i<tiers;i++)pod(x,base-height*(.2+i*(.64/Math.max(1,tiers-1))),width*(1-i*.12),height*.15);
     }
-    // Bent antennae, asymmetric balconies and pipe loops stay architectural.
-    if(style%2===0){line(x+width*.12,base-height*.92,x+width*.15,base-height-4,ink,.65);if(!p.mono)line(x+width*.15,base-height-4,x+width*.22,base-height-6,ink,.55);}
-    if(!p.mono && style===1) {
-      const y=base-height*.4;
-      curve(q=>{q.moveTo(x+width*.25,y);q.bezierCurveTo(x+width*.7,y-8,x+width*.69,y+9,x+width*.35,y+8);},null,ink,.7);
-      box(x+width*.18,y+5,width*.39,3,light,ink,1,.6);
-      for(let i=0;i<4;i++)line(x+width*(.22+i*.09),y+1,x+width*(.22+i*.09),y+5,ink,.4);
-    }
-    if(!p.mono && style===2) {
-      box(x-width*.17,base-height*.45,width*.34,height*.08,body,ink,.7,.5);
-      alienWindow(x,base-height*.41,width*.16,height*.055,2,{...p,ink,light});
-    }
-    if(!p.mono && style===4)for(let i=0;i<3;i++)for(let j=0;j<3;j++)box(x-width*.16+i*3,base-height*.32+j*3,3,3,(i+j)%2?body:light,ink,0,.35);
-    curve(q=>{q.moveTo(x-width*.47,base);q.quadraticCurveTo(x,base-8,x+width*.52,base);q.closePath();},body,p.mono?null:ink,.7);
+    if(style%2===0)line(x+width*.12,base-height*.92,x+width*.12,base-height-3,ink,.55);
   }
+
   function distantCity(x,base,height,variant) {
     const theme=mod(variant,7),p={body:C.cyan,ink:C.blue,shade:C.blue,light:C.distantLight,mono:true};
     for(let i=0;i<4;i++)cityTower(x+i*12,base,height*CITY_SCALE*(.55+mod(theme+i*3,5)*.1),12*CITY_SCALE,2,p,mod(theme+i,5));
@@ -788,24 +921,154 @@
     for(let i=0;i<3;i++)cityTower(x+i*26*CITY_SCALE,base,height*CITY_SCALE*(.65+mod(theme+i,4)*.1),(25+i%2*6)*CITY_SCALE,2+i%2,p,mod(theme+i*2,5));
   }
   const buildingExit=b=>b.x+b.width*(b.spawn ? .5 : .55);
-  function alienBuilding(b) {
-    if(b.growth<=0)return;
-    const g=1-(1-b.growth)**3,height=b.height*g,width=b.width*(.35+.65*g);
+  function buildingGrowth(b) {
+    const t=Math.max(0,Math.min(1,(b.growth-.12)/.88));
+    return t*t*(3-2*t);
+  }
+  const buildingX=(b,g=buildingGrowth(b))=>b.x-(b.offset??0)*(1-g);
+  function buildingLink(b) {
+    if(!b.source.buildings)return;
+    const g=buildingGrowth(b);if(g<=0)return;
+    const x=buildingX(b,g),root=b.source,base=root.y+partBounds(root)[1]/2;
     const floor=b.spawn?b.base+(ground-b.deck-b.base)*g:b.base;
-    if(b.spawn) {
+    const points=[[root.x,base-3*g],[x,base-3*g],[x,floor-2*g]];
+    inkPath(points,null,C.black,3*g,false);
+    inkPath(points,null,b.color,1.7*g,false);
+  }
+  function drawCargoBox(x,y,color,opening=0) {
+    box(x-5,y-4.5,10,9,color,C.black,.55,.65);
+    line(x,y-2.3,x,y+3.6,C.black,.45);
+    box(x-1,y-1.4,2,1.6,color,C.black,.15,.45);
+    if(opening>0)box(x-4.2,y-4.5,8.4,1.8,C.black,C.black,.1,.4);
+    for(const side of [-1,1]) {
+      ctx.save();ctx.translate(x+side*5,y-4.5);ctx.rotate(side*opening*Math.PI*.7);
+      const end=-side*5;
+      inkPath([[0,0],[end,0],[end,-1.1],[0,-1.1]],color,C.black,.55);
+      ctx.restore();
+    }
+  }
+  function alienBuilding(b) {
+    const g=buildingGrowth(b);
+    if(g<=0)return;
+    ctx.save();ctx.translate(buildingX(b,g)-b.x,0);
+    drawAlienBuilding(b,g);ctx.restore();
+  }
+  function drawAlienBuilding(b,g) {
+    const source=b.source,[partWidth,partHeight]=partBounds(source);
+    const width=partWidth+(b.width-partWidth)*g,height=b.height*g;
+    const floor=b.spawn?b.base+(ground-b.deck-b.base)*g:b.base;
+    const paint={body:b.color,ink:C.black,light:tint(b.color,.35)};
+    const inherited=(x,y,scale=1)=>{
+      ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+      wreckPart({...source,x:0,y:0,angle:source.angle*(1-g)});ctx.restore();
+    };
+    if(b.spawn || b.fort) {
       const x=b.x,right=x+width*.5,top=floor-height;
-      curve(q=>{q.moveTo(x-width*.5,floor);q.lineTo(x-width*.5,top+9*g);q.quadraticCurveTo(x-width*.4,top-1,x-width*.17,top);q.lineTo(x+width*.24,top);q.quadraticCurveTo(right,top+2,right,top+10*g);q.lineTo(right,floor);q.closePath();},b.color);
+      // The structure deploys from the open box; its source stays at the base.
+      box(x-3,Math.min(floor,b.base-9),6,Math.max(.1,Math.abs(b.base-9-floor)),b.color,C.black,.2,.55);
+      const style=mod(b.style,4),left=x-width*.5;
+      // Four manufactured hulls share the same physical envelope. Curvature
+      // belongs to a pressure shell, with rigid shoulders and fitted seams.
+      if(style===0) {
+        curve(q=>{q.moveTo(left,floor);q.lineTo(left,top+height*.38);q.bezierCurveTo(left,top-height*.02,right,top-height*.02,right,top+height*.38);q.lineTo(right,floor);q.closePath();},b.color);
+        line(left+width*.07,top+height*.43,right-width*.07,top+height*.43,C.black,.6);
+      }else if(style===1) {
+        inkPath([[left,floor],[left,top+height*.3],[left+width*.12,top+height*.18],
+          [x-width*.06,top+height*.18],[x-width*.06,top+height*.08],[x+width*.03,top],
+          [right-width*.12,top],[right,top+height*.16],[right,floor]],b.color,C.black,.75);
+        line(x-width*.06,top+height*.18,x-width*.06,top+height*.48,C.black,.55);
+      }else if(style===2) {
+        if(b.spawn) {
+          const bevel=width*.14;
+          inkPath([[left,floor],[left,top+bevel],[left+bevel,top],[right-bevel,top],
+            [right,top+bevel],[right,floor]],b.color,C.black,.75);
+        }else {
+          // A broad observation vessel locks onto a narrower service drum.
+          box(x-width*.35,top+height*.4,width*.7,height*.6,b.color,C.black,2*g,.7);
+          oval(x,top+height*.28,width*.5,height*.28,b.color,C.black,.75);
+          line(x-width*.44,top+height*.38,x+width*.44,top+height*.38,C.black,.55);
+          box(x-width*.38,top+height*.53,width*.76,2*g,b.color,C.black,.4*g,.5);
+        }
+      }else {
+        box(left+width*.12,floor-height*.3,width*.76,height*.3,b.color,C.black,.5*g,.6);
+        for(const [cx,span,tall]of[[x-width*.27,width*.46,height*.78],[x+width*.27,width*.46,height]]) {
+          const roof=floor-tall;
+          curve(q=>{q.moveTo(cx-span*.5,floor);q.lineTo(cx-span*.5,roof+span*.4);
+            q.bezierCurveTo(cx-span*.5,roof-span*.13,cx+span*.5,roof-span*.13,cx+span*.5,roof+span*.4);
+            q.lineTo(cx+span*.5,floor);q.closePath();},b.color);
+          line(cx-span*.44,roof+span*.48,cx+span*.44,roof+span*.48,C.black,.55);
+        }
+      }
+      // A fitted low plinth gives each shell a definite termination.
+      box(left+width*.04,floor-3*g,width*.92,3*g,b.color,C.black,.45*g,.55);
+      if(b.fort && !b.spawn) {
+        const count=style===1||style===3?2:3;
+        for(let i=0;i<count;i++) {
+          const wx=style===3?x+(i?1:-1)*width*.27:x+(i-(count-1)/2)*width*.22;
+          const wy=style===2?top+height*.25:style===3?floor-height*(i?.67:.48):top+height*.53;
+          alienWindow(wx,wy,width*(style===2?.14:.12),height*.16,style,paint);
+        }
+        box(x+width*.16,floor-14*g,width*.2,14*g,darkenPaint(b.color),C.black,.7*g,.6);
+        line(x+width*.16,floor-10*g,x+width*.36,floor-10*g,b.color,.5);
+        if(style%2===0)for(let i=0;i<3;i++)line(left+width*.12,floor-(7+i*2.4)*g,left+width*.3,floor-(7+i*2.4)*g,C.black,.5);
+        if(!source.buildings)drawCargoBox(x,b.base-partHeight/2,b.color,1);
+        return;
+      }
+      alienWindow(left+width*.2,floor-19*g,width*.16,9*g,style,paint);
       const bayX=right-26*g,bayY=floor-29*g;
-      box(bayX,bayY,24*g,29*g,C.black,C.black,4*g);
+      box(bayX,bayY,24*g,29*g,C.black,C.black,1*g);
       const shutter=29*g*(1-b.door);
-      if(shutter>.1){box(bayX,bayY,24*g,shutter,tint(b.color),C.black,1);for(let y=bayY+3;y<bayY+shutter-1;y+=4)line(bayX+1,y,bayX+23*g,y,C.black,.55);}
-      line(x-width*.5-2,floor+1,right+2,floor+1,C.black,.8);
-      for(const post of [x-width*.5+2,right-2])line(post,floor+2,post,ground,b.color,2);
-      alienWindow(x-width*.31,top+height*.43,Math.max(1,4*g),Math.max(1,10*g),2,{body:b.color,ink:C.black,light:tint(b.color,.5)});
+      if(shutter>.1){box(bayX,bayY,24*g,shutter,tint(b.color,.15),C.black,1);for(let y=bayY+3;y<bayY+shutter-1;y+=4)line(bayX+1,y,bayX+23*g,y,C.black,.55);}
+      if(!source.buildings)drawCargoBox(x,b.base-partHeight/2,b.color,1);
       return;
     }
-    cityTower(b.x,floor,height,width,b.tiers,{body:b.color,ink:C.black,shade:darkenPaint(b.color),light:tint(b.color,.48)},b.style);
-    if(b.source.kind==='wheel' && g>.35)wreckPart({...b.source,x:b.x,y:floor-height*.49,angle:0});
+    // Rigid tapered risers and fitted collars carry rounded pressure chambers.
+    // The original fragment travels with the crown, visible for the whole growth.
+    const wheel=source.kind==='wheel',radius=width*(wheel?.5:.34);
+    const crown=floor-partHeight/2-height+radius*g;
+    const stemWidth=Math.max(2,partWidth*.55+width*.19*g);
+    inkPath([[b.x-stemWidth*.6,b.base],[b.x-stemWidth*.44,crown],[b.x+stemWidth*.44,crown],[b.x+stemWidth*.6,b.base]],b.color,C.black,.7);
+    for(const level of [.28,.63]) {
+      const y=b.base+(crown-b.base)*level;
+      box(b.x-stemWidth*.7,y-1.2*g,stemWidth*1.4,2.4*g,b.color,C.black,.4,.55);
+    }
+    box(b.x-partWidth*.65,b.base-2*g,partWidth*1.3,2*g,b.color,C.black,.3,.6);
+    if(g>.2) {
+      // A fitted side chamber breaks up the mast without a wavy trunk.
+      const room=g*g,span=width*.66*room,tall=width*.28*room;
+      const cx=b.x+width*.12*g,cy=b.base+(crown-b.base)*.55;
+      box(cx-span*.5,cy-tall*.5,span,tall,b.color,C.black,tall*.48,.7);
+      alienWindow(cx-span*.17,cy,Math.max(.1,span*.17),Math.max(.1,tall*.68),2,paint);
+      line(cx+span*.08,cy-tall*.44,cx+span*.08,cy+tall*.44,C.black,.45);
+    }
+    if(wheel) {
+      // A tire expands into an annular room: tread, rim and hub remain legible.
+      const ring=3.25+(width*.5-3.25)*g;
+      oval(b.x,crown,ring,ring,b.color,C.black,.75);
+      oval(b.x,crown,ring*.43,ring*.43,C.black,C.black,.55);
+      oval(b.x,crown,ring*.18,ring*.18,b.color,C.black,.5);
+      for(let i=0;i<6;i++) {
+        const a=i*Math.PI/3+source.angle*(1-g);
+        line(b.x+Math.cos(a)*ring*.8,crown+Math.sin(a)*ring*.8,b.x+Math.cos(a)*ring*.94,crown+Math.sin(a)*ring*.94,C.black,.55);
+      }
+      for(const a of [-2.35,-.65,.85]) {
+        const x=b.x+Math.cos(a)*ring*.64,y=crown+Math.sin(a)*ring*.64;
+        if(g>.15)box(x-ring*.13,y-ring*.09,ring*.26,ring*.18,C.black,tint(b.color,.4),.6,.45);
+      }
+      line(b.x+ring*.5,crown-ring*.8,b.x+ring*.5,crown-ring*1.1,C.black,.6);
+    }else{
+      const tall=radius*(b.style%2?1:.85),cy=crown;
+      // Controlled capsule/egg profiles, with a clear rim rather than soft lobes.
+      curve(q=>{q.moveTo(b.x-width*.5,cy);q.bezierCurveTo(b.x-width*.5,cy-tall,b.x-width*.24,cy-tall,b.x,cy-tall);q.bezierCurveTo(b.x+width*.3,cy-tall,b.x+width*.5,cy-tall*.65,b.x+width*.5,cy);q.bezierCurveTo(b.x+width*.5,cy+tall*.7,b.x+width*.23,cy+tall*.8,b.x,cy+tall*.8);q.bezierCurveTo(b.x-width*.3,cy+tall*.8,b.x-width*.5,cy+tall*.6,b.x-width*.5,cy);q.closePath();},b.color,C.black,.75);
+      curve(q=>{q.moveTo(b.x-width*.49,cy+tall*.22);q.quadraticCurveTo(b.x,cy+tall*.42,b.x+width*.49,cy+tall*.22);},null,C.black,.5);
+      alienWindow(b.x-width*.29,cy-tall*.12,Math.max(.2,width*.13),Math.max(.2,tall*.95),b.style,paint);
+      alienWindow(b.x+width*.25,cy-tall*.32,Math.max(.2,width*.22),Math.max(.2,tall*.44),b.style+2,paint);
+      inherited(b.x-width*.12,cy-tall*.62,1+g*.7);
+      if(source.kind==='cannon'||source.kind==='mast') {
+        box(b.x+width*.14,cy-tall-9*g,4*g,9*g,b.color,C.black,.7,.6);
+        oval(b.x+width*.14+2*g,cy-tall-9*g,2*g,.7*g,C.black,C.black,.4);
+      }
+    }
   }
   function landscape() {
     const height=Math.min(h*.48,174),base=ground+2,nearHeight=Math.min(h*.25,85);
@@ -838,9 +1101,26 @@
     for(let tile=-1;tile*290-nearOffset<w;tile++){
       const x=tile*290-nearOffset,world=tile+Math.floor(scroll*.46/290);
       if(mod(world,2)===0)hillCity(x+132,ground+3,Math.min(98,h*.29),world);
-      curve(q=>{q.moveTo(x-12,ground+3);q.bezierCurveTo(x+10,ground-nearHeight*.1,x+33,ground-nearHeight*.8,x+76,ground-nearHeight*.86);q.bezierCurveTo(x+95,ground-nearHeight*.72,x+120,ground-nearHeight*.38,x+145,ground-nearHeight*.07);q.bezierCurveTo(x+172,ground-nearHeight*.12,x+194,ground-nearHeight*.69,x+229,ground-nearHeight*.67);q.bezierCurveTo(x+252,ground-nearHeight*.51,x+265,ground-nearHeight*.11,x+290,ground+3);q.closePath();},C.green,C.shade,.65);
-      curve(q=>{q.moveTo(x+76,ground-nearHeight*.8);q.quadraticCurveTo(x+98,ground-nearHeight*.57,x+115,ground-nearHeight*.51);},null,C.shade,.55);
     }
+    // One open skyline over one fill. Matching valley tangents join the
+    // repeats without overlapping outlines, closing edges or loose fold marks.
+    const hillOffset=mod(scroll*.46,580),hillY=rise=>ground-nearHeight*rise;
+    const hillRidge=q=>{
+      q.moveTo(-580-hillOffset,hillY(.12));
+      for(let tile=-1;tile*580-hillOffset<w;tile++) {
+        const x=tile*580-hillOffset;
+        q.bezierCurveTo(x+22,hillY(.12),x+46,hillY(.84),x+72,hillY(.84));
+        q.bezierCurveTo(x+101,hillY(.84),x+124,hillY(.18),x+151,hillY(.18));
+        q.bezierCurveTo(x+180,hillY(.18),x+203,hillY(.64),x+231,hillY(.64));
+        q.bezierCurveTo(x+256,hillY(.64),x+270,hillY(.12),x+290,hillY(.12));
+        q.bezierCurveTo(x+317,hillY(.12),x+338,hillY(.72),x+368,hillY(.72));
+        q.bezierCurveTo(x+393,hillY(.72),x+420,hillY(.1),x+444,hillY(.1));
+        q.bezierCurveTo(x+469,hillY(.1),x+487,hillY(.9),x+518,hillY(.9));
+        q.bezierCurveTo(x+549,hillY(.9),x+558,hillY(.12),x+580,hillY(.12));
+      }
+    };
+    curve(q=>{hillRidge(q);q.lineTo(w+580,ground+3);q.lineTo(-580-hillOffset,ground+3);q.closePath();},C.green,null);
+    curve(hillRidge,null,C.shade,.65);
   }
   function road() {
     rect(0,ground,w,h-ground,C.peach);
@@ -852,13 +1132,13 @@
       inkPath([[x+54,ground+(h-ground)*.56],[x+63,ground+(h-ground)*.56-2],[x+68,ground+(h-ground)*.56-1],[x+78,ground+(h-ground)*.56-4]],null,C.earth,.55,false);
     }
     obstacles.forEach(o=>{
+      if(o.dead || o.kind==='turret')return;
       if(o.kind==='pit'){
         const edge=pitProfile(o);
         inkPath(edge,C.green,null);
         inkPath(edge,null,C.black,.75,false);
         inkPath(edge.map(([x,y])=>[x,y+1.5]),null,C.earth,.6,false);
-      }else if(o.kind==='turret')drawTurret(o);
-      else{
+      }else{
         const x=o.x,s=o.size;
         if(o.chip) {
           inkPath([[x-s*.75,ground],[x-s*.4,ground-s*.45],[x-s*.12,ground-s],[x+s*.28,ground-s*.7],[x+s*.78,ground]],C.rock,C.black,.65);
@@ -870,10 +1150,12 @@
         }
       }
     });
+    // Never let insertion order put a rock in front of an emplacement.
+    obstacles.filter(o=>!o.dead && o.kind==='turret').forEach(drawTurret);
   }
   function drawTurret(t) {
     const x=t.x,body=t.hit>0?C.white:C.turret,pivotY=ground-11;
-    curve(q=>{q.moveTo(x-10,ground);q.quadraticCurveTo(x-5,ground-2,x-4,ground-9);q.quadraticCurveTo(x-3,ground-15,x+2,ground-14);q.quadraticCurveTo(x+6,ground-12,x+5,ground-6);q.lineTo(x+10,ground);q.closePath();},body);
+    curve(q=>{q.moveTo(x-TURRET_HALF_BASE,ground);q.quadraticCurveTo(x-5,ground-2,x-4,ground-9);q.quadraticCurveTo(x-3,ground-15,x+2,ground-14);q.quadraticCurveTo(x+6,ground-12,x+5,ground-6);q.lineTo(x+TURRET_HALF_BASE,ground);q.closePath();},body);
     ctx.save();ctx.translate(x,pivotY);ctx.rotate(t.aim);
     const length=t.flash>0?11:14;
     box(1,-1.8,length,3.6,C.pipe,C.black,.8);
@@ -884,36 +1166,51 @@
   }
   function rover(r) {
     ctx.save();ctx.translate(r.x,ground-r.jump);
-    curve(q=>{q.moveTo(-16,-5);q.lineTo(-17,-10);q.quadraticCurveTo(-17,-12,-13,-12);q.lineTo(-5,-12);q.lineTo(-1,-17);q.quadraticCurveTo(2,-18,7,-16);q.lineTo(12,-12);q.lineTo(17,-11);q.quadraticCurveTo(20,-9,17,-6);q.lineTo(13,-5);q.closePath();},r.color);
-    inkPath([[-1,-15.5],[5,-15.5],[9,-12],[-3,-12]],r.windowColor,C.black,.65);
-    line(2,-15,4,-12,C.pipe,.65);
-    for(let x=-12;x<-6;x+=2)line(x,-9,x,-6.5,C.black,.45);
-    curve(q=>{q.moveTo(-12,-3);q.quadraticCurveTo(1,1,13,-3);},null,C.black,1.8);
-    curve(q=>{q.moveTo(-12,-3);q.quadraticCurveTo(1,1,13,-3);},null,C.pipe,.9);
+    if(r.direction===-1)ctx.scale(-1,1);
+    // One closed hull includes both fixed barrels. No overlapping gun roots,
+    // exposed closing edges, or seams crossing the canopy/body junction.
+    curve(q=>{
+      q.moveTo(-14,-5);q.quadraticCurveTo(-17.5,-5,-17.5,-8);
+      q.lineTo(-17.5,-10);q.quadraticCurveTo(-17.5,-12.5,-14.5,-12.5);
+      q.lineTo(-8,-12.5);q.quadraticCurveTo(-6.5,-14,-6.5,-18);
+      q.lineTo(-6.5,-28);q.lineTo(-1.5,-28);q.lineTo(-1.5,-18);
+      q.quadraticCurveTo(-1.5,-16.5,0,-16.5);
+      q.quadraticCurveTo(3,-18,6.5,-16);q.lineTo(11,-12.5);
+      q.lineTo(25,-12.5);q.lineTo(25,-7.5);q.lineTo(16,-7.5);
+      q.quadraticCurveTo(15,-5,12,-5);q.closePath();
+    },r.color,C.black,.7);
+    drawCargoBox(-12.5,-17,r.color);
+    inkPath([[.2,-15.3],[4.8,-15.3],[8.3,-12.8],[-.1,-12.8]],r.windowColor,null);
+    line(4.6,-15.1,7.6,-12.9,r.color,.45);
+    for(const x of [-13,-10.5,-8])line(x,-10,x,-8,C.black,.45);
+    line(-12,-3,13,-3,C.black,1.1);
     drawRoverGuns(r);
     for(const [i,x]of[-10,0,12].entries()){
       ctx.save();ctx.translate(x,-3);ctx.rotate((scroll+r.wheelTravel)/4.4);
-      oval(0,0,4.4,4.2,r.tireColors[i],C.black,.8);
-      for(let j=0;j<8;j++){const a=j*Math.PI/4;line(Math.cos(a)*3.3,Math.sin(a)*3.2,Math.cos(a)*4,Math.sin(a)*3.8,C.black,.5);}
-      oval(0,0,2.1,2.1,C.black,C.black,.5);oval(0,0,.9,.9,r.color,null);ctx.restore();
+      oval(0,0,4.2,4.2,r.tireColors[i],C.black,.7);
+      for(let j=0;j<8;j++){const a=j*Math.PI/4;line(Math.cos(a)*3.2,Math.sin(a)*3.2,Math.cos(a)*3.8,Math.sin(a)*3.8,C.black,.45);}
+      oval(0,0,1.8,1.8,C.black,null);oval(0,0,.85,.85,r.color,null);ctx.restore();
     }
     ctx.restore();
   }
   function drawRoverGuns(r) {
-    // Flared roots merge into the chassis; both openings stay on their axes.
-    const paint=r.color;
-    curve(q=>{q.moveTo(10,-12.1);q.quadraticCurveTo(14,-12.3,18,-12.2);q.lineTo(25,-12.2);q.lineTo(25,-7.8);q.lineTo(17,-7.8);q.quadraticCurveTo(13,-7.6,10,-6.7);},paint,C.black,.65);
-    line(21,-12,21,-8,C.black,.4);
-    oval(25,-10,.9,2.25,C.black,C.black,.55);
-    curve(q=>{q.moveTo(-8,-12.1);q.quadraticCurveTo(-6.6,-16,-6.3,-20);q.lineTo(-6.3,-28);q.lineTo(-1.7,-28);q.lineTo(-1.7,-20);q.quadraticCurveTo(-1.5,-16,-.2,-14);},paint,C.black,.65);
-    line(-6.1,-24,-1.9,-24,C.black,.4);
-    oval(-4,-28,2.3,.85,C.black,C.black,.55);
+    // Matching five-unit tubes are already part of the hull; only fitted
+    // muzzle rims and their openings are drawn here, on the physical axes.
+    line(22.5,-12.3,22.5,-7.7,C.black,.4);
+    line(-6.3,-25.5,-1.7,-25.5,C.black,.4);
+    oval(25,-10,.85,2.5,C.black,C.black,.45);
+    oval(-4,-28,2.5,.85,C.black,C.black,.45);
     if(r.shotFlash>0){line(27,-10,29,-10,C.yellow,1.8);line(-4,-30,-4,-32,C.yellow,1.8);}
   }
   function wreckPart(p) {
     const [width,height]=partBounds(p);
     ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);
-    if(p.kind==='wheel'){
+    if(p.kind==='cargo') {
+      drawCargoBox(0,0,p.color,p.open??(p.building?Math.min(1,p.building.growth/.12):0));
+    }else if(p.kind==='window'){
+      box(-3,-2.5,6,5,p.color,C.black,1,.55);
+      box(-1.8,-1.4,3.6,2.8,C.black,null,.7);
+    }else if(p.kind==='wheel'){
       oval(0,0,3.25,3.25,p.color,C.black,.65);oval(0,0,1.45,1.45,C.black,null);oval(0,0,.6,.6,p.color,null);
       for(let i=0;i<6;i++){const a=i*Math.PI/3;line(Math.cos(a)*2.4,Math.sin(a)*2.4,Math.cos(a)*3,Math.sin(a)*3,C.black,.4);}
     }else if(p.kind==='cannon'||p.kind==='mast'){
@@ -950,6 +1247,7 @@
   }
   function draw() {
     rect(0,0,w,h,C.sky);landscape();road();
+    grownBuildings.forEach(buildingLink);
     grownBuildings.filter(b=>!b.spawn&&b.source.kind!=='wheel').forEach(alienBuilding);
     grownBuildings.filter(b=>!b.spawn&&b.source.kind==='wheel').forEach(alienBuilding);
     grownBuildings.filter(b=>b.spawn).forEach(alienBuilding);
@@ -960,7 +1258,7 @@
       if(r.crashTime||(phase==='emerging'&&cycle.origin.door<1))return;
       if(phase==='emerging'){ctx.save();ctx.beginPath();ctx.rect(buildingExit(cycle.origin)-26,0,w,h);ctx.clip();rover(r);ctx.restore();}else rover(r);
     });
-    wreck.forEach(p=>{if(!p.building||p.building.growth<.18)wreckPart(p);});
+    wreck.forEach(p=>{if(p.buildings||!p.building||buildingGrowth(p.building)===0)wreckPart(p);});
     sparks.forEach(p=>{const l=Math.hypot(p.vx,p.vy)||1;line(p.x,p.y,p.x-p.vx/l*2.5,p.y-p.vy/l*2.5,C.black,1.1);line(p.x,p.y,p.x-p.vx/l*2.5,p.y-p.vy/l*2.5,p.color,.7);});
     // Machine-readable diagnostics never appear over the artwork.
     canvas.dataset.buggyX = rovers[0].x.toFixed(2);
@@ -982,6 +1280,7 @@
     canvas.dataset.bursts = activeBurstCount();
     canvas.dataset.depthUfos = depthLayers.map(layer=>layer.ufos.length).join(',');
     canvas.dataset.wreckage = wreck.length; canvas.dataset.restingParts = wreck.filter(p => p.settled).length;
+    canvas.dataset.forts=grownBuildings.filter(b=>b.fort).length;
   }
   function toggle() {paused = !paused; canvas.setAttribute('aria-pressed', String(paused)); draw();}
   canvas.addEventListener('click', toggle);

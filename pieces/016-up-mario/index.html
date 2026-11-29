@@ -71,7 +71,7 @@
       id="stage"
       tabindex="0"
       role="img"
-      aria-label="Always Moving Up: a flock of floppy navy bags climbs through a different anime-painted cloudscape on every run, dodging barrels, spinning saw blades, spiky patrolling creatures, and short flame bursts, with paired warp pipes and chained bear traps that hold runners behind as the climb continues."
+      aria-label="Always Moving Up: a flock of floppy navy bags climbs through a different anime-painted cloudscape on every run, dodging barrels, spinning saw blades, rolling wooden traps that shake and fire spikes, flame bursts, and cannonballs, with paired warp pipes atop the ledges."
     ></canvas>
     <pre id="debug" class="debug" hidden></pre>
 
@@ -125,6 +125,13 @@
         const BARREL_RADIUS = 17;
         const SAW_RADIUS = 15;
         const SAW_INSET = 18;
+        const SPIKE_DIRECTIONS = Array.from({length: 7}, (_, i) => {
+          const angle = Math.PI * (i + 0.35) / 6.7;
+          return { x: Math.cos(angle), y: Math.sin(angle), angle };
+        });
+        const SPIKE_LENGTH = 13;
+        const SPIKE_LIFE = 1.25;
+        const SPIKE_WARNING = 0.7;
         const HAZARD_NOTICE = 46;
         const HAZARD_HOP_GAP = 24;
         const HAZARD_HOP_SPEED = 420;
@@ -133,6 +140,7 @@
         let courseFeatures = true;
         const FLAME_WARNING = 0.65;
         const FLAME_BURST = 0.55;
+        const PIPE_RIM_HEIGHT = 30;
         const WARP_SECONDS = 0.7;
         const BARREL_WARNING_SECONDS = 0.85;
         const BARREL_LIMIT = 3;
@@ -143,6 +151,9 @@
         const EDGE_SHELF_CHANCE = 0.5;
         const EDGE_SHELF_OVERHANG = 96;
         const CRUMBLE_TILE_SIZE = 21;
+        const CRUMBLE_HEIGHT = 19;
+        const CRUMBLE_OUTLINE = 1.4;
+        const PLATFORM_DEPTH = CRUMBLE_HEIGHT + CRUMBLE_OUTLINE;
         const CRUMBLE_REGROW_SECONDS = 5.4;
         let platformTypeBag = [];
 
@@ -197,6 +208,8 @@
         let hero = null;
         let platforms = [];
         let particles = [];
+        let flyingSpikes = [];
+        let cannonballs = [];
         let barrels = [];
         let barrelWarning = null;
         let nextBarrelAt = 6;
@@ -338,6 +351,8 @@
           targetPlatformId = null;
           platforms = [];
           particles = [];
+          flyingSpikes = [];
+          cannonballs = [];
           barrels = [];
           barrelWarning = null;
           nextBarrelAt = 6;
@@ -432,9 +447,9 @@
           updateHero(dt);
           updateMarioBuddies(dt);
           resolveMarioShoves(dt);
-          updateBearTraps();
+          updateCannons(dt);
           updateBarrels(dt);
-          updateSaws();
+          updateSaws(dt);
           updateFlames();
           updateParticles(dt);
           updateCamera(dt);
@@ -444,7 +459,7 @@
         }
 
         function updateControls(dt) {
-          if (hero.dead || hero.walkInDir || hero.warp || hero.trapped) {
+          if (hero.dead || hero.walkInDir || hero.warp) {
             jumpBufferedUntil = 0;
             return;
           }
@@ -462,7 +477,7 @@
         }
 
         function updateHero(dt) {
-          if (hero.warp || hero.trapped) return;
+          if (hero.warp) return;
           if (hero.dead) { updateDefeatedMario(hero, dt); return; }
           if (hero.walkInDir) {
             if (hero.entryPending && hero.y >= marioEntryCeiling()) return;
@@ -872,13 +887,13 @@
             }
           }
 
-          if (hero.grounded && !hero.trapped) {
+          if (hero.grounded) {
             const platform = platformById(hero.groundId);
             if (!platformIsSolid(platform)) releaseHeroFromPlatform();
             else updatePlatformContact(platform, hero.x);
           }
           for (const buddy of buddies) {
-            if (!buddy.grounded || buddy.trapped) continue;
+            if (!buddy.grounded) continue;
             const platform = platformById(buddy.platformId);
             if (!platformIsSolid(platform)) dropMarioBuddy(buddy);
             else updatePlatformContact(platform, buddy.x);
@@ -1180,9 +1195,6 @@
           const leader = highestMario();
           if (!leader) {
             cameraLeaderId = null;
-            // If the whole pack is caught, keep scrolling gently so a fresh
-            // walk-in can take over instead of pinning the film to the traps.
-            if ([hero, ...buddies].some(runner => runner.trapped)) cameraY += 30 * dt;
             return;
           }
           cameraLeaderId = leader.id;
@@ -1201,12 +1213,12 @@
         }
 
         function highestMario() {
-          const runners = [hero, ...buddies].filter(runner => !runner.dead && !runner.trapped && !runner.entryPending);
+          const runners = [hero, ...buddies].filter(runner => !runner.dead && !runner.entryPending);
           return runners.reduce((highest, runner) => !highest || runner.y > highest.y ? runner : highest, null);
         }
 
         function marioEntryCeiling() {
-          const active = [hero, ...buddies].filter(runner => !runner.dead && !runner.trapped && !runner.entryPending &&
+          const active = [hero, ...buddies].filter(runner => !runner.dead && !runner.entryPending &&
             (runner.grounded || runner.vy >= 0 || sceneScreenY(runner.y) <= height + HERO_H ||
               chooseAirLandingTarget(runner)));
           // Knocked-out runners no longer set the entrance ceiling. A living
@@ -1214,9 +1226,10 @@
           return active.length ? Math.max(...active.map(runner => runner.y)) - HERO_H : Infinity;
         }
 
-        function defeatMario(runner, barrel) {
-          if (runner.dead || runner.entryPending || runner.warp || runner.trapped) return;
+        function defeatMario(runner, hazard, ashed = false) {
+          if (runner.dead || runner.entryPending || runner.warp) return;
           runner.dead = true;
+          runner.ashed = ashed;
           runner.deadAt = simTime;
           runner.grounded = false;
           runner.falling = true;
@@ -1229,13 +1242,15 @@
           runner.walkInDir = 0;
           runner.entryFrom = null;
           runner.spin = 0;
-          runner.vx = Math.sign(barrel.vx || runner.x - barrel.x || 1) * 115;
+          runner.vx = Math.sign(hazard.vx || runner.x - hazard.x || 1) * 115;
           runner.vy = 190;
           if (runner === hero) { jumpBufferedUntil = 0; targetPlatformId = null; }
-          spawnDust(runner.x, runner.y + 24, 12, C.lemon);
+          if (ashed) spawnAsh(runner);
+          else spawnDust(runner.x, runner.y + 24, 12, C.lemon);
         }
 
         function updateDefeatedMario(runner, dt) {
+          if (runner.ashed) return;
           runner.previousY = runner.y;
           if (sceneScreenY(runner.y) > height + 220) return;
           runner.vy = Math.max(-MAX_FALL_SPEED, runner.vy + GRAVITY * dt);
@@ -1244,13 +1259,13 @@
           runner.spin += Math.sign(runner.vx || 1) * dt * (prefersReducedMotion ? 1.2 : 6);
         }
 
-        function barrelHitsMario(barrel, runner) {
-          if (runner.dead || runner.entryPending || runner.warp || runner.trapped) return false;
-          // Sweep the relative movement through the body, so a fast barrel
+        function projectileHitsMario(projectile, runner) {
+          if (runner.dead || runner.entryPending || runner.warp) return false;
+          // Sweep the relative movement through the body, so a fast shot
           // cannot skip a Mario between frames (including during a jump).
-          const start = [barrel.previousX - (runner.previousX ?? runner.x), barrel.previousY - runner.previousY];
-          const end = [barrel.x - runner.x, barrel.y - runner.y];
-          const r = barrel.radius;
+          const start = [projectile.previousX - (runner.previousX ?? runner.x), projectile.previousY - (runner.previousY ?? runner.y)];
+          const end = [projectile.x - runner.x, projectile.y - runner.y];
+          const r = projectile.radius;
           const bounds = [[-HERO_W * 0.34 - r * 0.8, HERO_W * 0.34 + r * 0.8], [-r * 0.7, HERO_H + r * 0.7]];
           let enter = 0, exit = 1;
           for (let axis = 0; axis < 2; axis++) {
@@ -1279,7 +1294,7 @@
             nextBarrelAt = simTime + 4 + barrelRng() * 2.2;
           }
           if (!barrelWarning && simTime >= nextBarrelAt && barrels.length < BARREL_LIMIT) {
-            const targets = [hero, ...buddies].filter(runner => !runner.dead && !runner.trapped && !runner.entryPending && marioIsOnStage(runner));
+            const targets = [hero, ...buddies].filter(runner => !runner.dead && !runner.entryPending && marioIsOnStage(runner));
             if (targets.length) {
               const target = targets[Math.floor(barrelRng() * targets.length)];
               const x = clamp(target.x + (barrelRng() - 0.5) * worldWidth * 0.35, 36, worldWidth - 36);
@@ -1312,7 +1327,7 @@
               }
             }
             const hitSpiny = platforms.some(platform => {
-              if (platform.collapsed || !platform.saw?.spiny) return false;
+              if (platform.collapsed || !platform.saw?.spiny || spikeCycle(platform).growth < 0.1) return false;
               const [x, y] = sawCenter(platform);
               const [previousX, previousY] = sawCenter(platform, simTime - dt);
               const ax = barrel.previousX - previousX;
@@ -1330,7 +1345,7 @@
             }
             barrel.rotation += barrel.vx / barrel.radius * dt * (prefersReducedMotion ? 0.35 : 1);
             for (const runner of [hero, ...buddies]) {
-              if (barrelHitsMario(barrel, runner)) defeatMario(runner, barrel);
+              if (projectileHitsMario(barrel, runner)) defeatMario(runner, barrel);
             }
           }
           barrels = barrels.filter(barrel => !barrel.burst && simTime - barrel.bornAt < 18 &&
@@ -1362,7 +1377,8 @@
             particle.age += dt;
             particle.x += particle.vx * dt;
             particle.y += particle.vy * dt;
-            particle.vy += GRAVITY * (particle.kind === 'barrel' ? 0.48 : 0.18) * dt;
+            if (particle.kind === 'ash') particle.vx *= Math.exp(-2.8 * dt);
+            else particle.vy += GRAVITY * (particle.kind === 'barrel' ? 0.48 : 0.18) * dt;
             if (particle.rotation !== undefined) particle.rotation += (particle.spin || 0) * dt;
           }
           particles = particles.filter((particle) => particle.age < particle.life);
@@ -1387,7 +1403,7 @@
           if (simTime < nextBuddySpawnAt) return;
 
           const visibleCount = [hero, ...buddies]
-            .filter((runner) => !runner.dead && !runner.trapped && !runner.entryPending && marioIsOnStage(runner))
+            .filter((runner) => !runner.dead && !runner.entryPending && marioIsOnStage(runner))
             .length;
           const inbound = [hero, ...buddies].filter(buddy => !buddy.dead && (buddy.entryPending ||
             (buddy.entryFrom && !marioIsOnStage(buddy))));
@@ -1407,7 +1423,7 @@
             return;
           }
 
-          let buddy = reusableArrival || ((hero.dead || hero.trapped) && !marioIsOnStage(hero, 150) ? hero : null) || buddies
+          let buddy = reusableArrival || (hero.dead && !marioIsOnStage(hero, 150) ? hero : null) || buddies
             .filter((candidate) => !marioIsOnStage(candidate, 150))
             .filter((candidate) => !candidate.entryFrom || simTime - candidate.entryStartedAt >= MARIO_ENTRY_TIMEOUT)
             .sort((a, b) => a.y - b.y)[0];
@@ -1484,11 +1500,6 @@
         }
 
         function startMarioWalkIn(buddy, platform, dir) {
-          if (buddy.trapped) {
-            const oldTrap = platformById(buddy.trapped.platformId)?.trap;
-            if (oldTrap?.runnerId === buddy.id) oldTrap.runnerId = null;
-            buddy.trapped = null;
-          }
           recentMarioEntries.push({ platformId: platform.id, y: platform.y, dir, at: simTime });
           const left = platformLeft(platform);
           /* Start well clear of the frame so nobody pops into the visible
@@ -1497,6 +1508,7 @@
           buddy.warp = null;
           buddy.warpCooldownUntil = 0;
           buddy.dead = false;
+          buddy.ashed = false;
           buddy.deadAt = 0;
           buddy.platformId = platform.id;
           if (buddy.id === 0) {
@@ -1589,7 +1601,7 @@
           const ordered = [...buddies.filter(buddy => !buddy.entryPending),
             ...buddies.filter(buddy => buddy.entryPending)];
           for (const buddy of ordered) {
-            if (buddy.warp || buddy.trapped) continue;
+            if (buddy.warp) continue;
             if (buddy.dead) { updateDefeatedMario(buddy, dt); continue; }
             if (buddy.entryPending && buddy.y >= marioEntryCeiling()) {
               buddy.vx = 0;
@@ -1627,7 +1639,7 @@
             for (let j = i + 1; j < runners.length; j += 1) {
               const first = runners[i];
               const second = runners[j];
-              if (first.dead || second.dead || first.warp || second.warp || first.trapped || second.trapped || first.entryPending || second.entryPending || !first.grounded || !second.grounded) continue;
+              if (first.dead || second.dead || first.warp || second.warp || first.entryPending || second.entryPending || !first.grounded || !second.grounded) continue;
               const platformId = marioGroundId(first);
               if (!platformId || marioGroundId(second) !== platformId) continue;
               if (Math.abs(first.y - second.y) > 5) continue;
@@ -1808,7 +1820,7 @@
           // The front group waits according to the gap behind it. Reassess
           // each frame so runners accelerate as they fall behind.
           const pack = [hero, ...buddies].filter(other => other !== runner &&
-            !other.dead && !other.trapped && marioIsOnStage(other) && !other.walkInDir).sort((a, b) => b.y - a.y);
+            !other.dead && marioIsOnStage(other) && !other.walkInDir).sort((a, b) => b.y - a.y);
           const gap = pack.length ? runner.y - pack[Math.min(2, pack.length - 1)].y : height;
           return lerp(0.85, pack.length < 5 ? 2.8 : 1.8, clamp(gap / 260, 0, 1)) + rhythm * 0.18;
         }
@@ -1908,9 +1920,9 @@
            route so it re-plans from its new height -- which is the whole
            point: heads are a way onto a ledge that was out of reach. */
         function headBounce(runner) {
-          if (runner.dead || runner.warp || runner.trapped || runner.entryPending || runner.grounded || runner.vy > 0) return false;
+          if (runner.dead || runner.warp || runner.entryPending || runner.grounded || runner.vy > 0) return false;
           for (const other of [hero, ...buddies]) {
-            if (other === runner || other.dead || other.warp || other.trapped || other.entryPending || other.walkInDir) continue;
+            if (other === runner || other.dead || other.warp || other.entryPending || other.walkInDir) continue;
             if (Math.abs(other.x - runner.x) > HERO_W * 0.6) continue;
             const head = other.y + HERO_H * 0.82;
             if (runner.previousY < head || runner.y > head + 2) continue;
@@ -1998,8 +2010,8 @@
         function trimWorld() {
           const cutoff = cameraY - height * 3;
           const occupied = new Set([
-            hero.trapped ? null : hero.groundId,
-            ...buddies.filter((buddy) => buddy.grounded && !buddy.trapped).map((buddy) => buddy.platformId),
+            hero.groundId,
+            ...buddies.filter((buddy) => buddy.grounded).map((buddy) => buddy.platformId),
           ]);
           for (const runner of [hero, ...buddies]) {
             if (runner.warp) { occupied.add(runner.warp.fromId); occupied.add(runner.warp.toId); }
@@ -2053,6 +2065,10 @@
           if (type === 'ink' && !moving && y > 620 && w > 170 && rng() < sawChance) {
             if (hash01(platform.id * 719) < 0.6) attachSpiny(platform, rng);
             else attachSaw(platform, rng);
+          } else if (worldWidth < 450 && type === 'ink' && !moving && y > 620 && w >= 128 &&
+              hash01(platform.id * 719) < sawChance) {
+            // Phone decks rarely reach blade-track width. A roller fits a shorter patrol.
+            attachSpiny(platform, rng);
           }
           // Validate the final geometry, including motion added after planning.
           if (!canPlacePlatform(platform) && platform.moving) {
@@ -2195,7 +2211,7 @@
           if (right - left < 64) return;
           if (platform.y > 300 && hash01(platform.id * 631) < 0.32) {
             const from = platforms.filter(p => p !== platform && p.type === 'ink' && !p.moving &&
-              !p.saw && !p.flame && !p.pipe && !p.trap && platform.y - p.y >= 145 && platform.y - p.y <= 360 &&
+              !p.saw && !p.flame && !p.pipe && !p.cannon && platform.y - p.y >= 145 && platform.y - p.y <= 360 &&
               Math.min(worldWidth - 30, p.x + p.w - 26) - Math.max(30, p.x + 26) > 64).pop();
             if (from) {
               const tint = hash01(platform.id * 103) < 0.5 ? 'mint' : 'pale';
@@ -2212,166 +2228,73 @@
               : (hash01(platform.id * 433) < 0.5 ? 1 : -1);
             platform.flame = {
               x: dir > 0 ? left : right, dir,
-              length: Math.min(90, (right - left) * 0.43),
+              length: Math.min(144, (right - left) * 0.64),
               period: 4.2 + hash01(platform.id * 127) * 1.6,
               phase: hash01(platform.id * 787) * 5,
             };
           }
           if (!platform.flame && platform.y > 280 && hash01(platform.id * 1597) < 0.3) {
             const dir = hash01(platform.id * 1789) < 0.5 ? 1 : -1;
-            const x = lerp(left, right, dir > 0 ? 0.72 : 0.28);
-            const anchorX = clamp(x - dir * 46, left, right);
-            platform.trap = { x, anchorX, length: Math.abs(x - anchorX) + 3,
-              sprung: false, runnerId: null, caughtAt: 0 };
+            platform.cannon = { x: dir > 0 ? left : right, dir,
+              period: 4.8 + hash01(platform.id * 433) * 1.6,
+              phase: hash01(platform.id * 787) * 4.8 };
           }
         }
 
-        function catchInBearTrap(runner, platform) {
-          const trap = platform.trap;
-          if (!trap || trap.sprung || runner.dead || runner.trapped || runner.warp || runner.entryPending) return false;
-          trap.sprung = true;
-          trap.runnerId = runner.id;
-          trap.caughtAt = simTime;
-          runner.trapped = { platformId: platform.id, caughtAt: simTime, x: trap.x };
-          runner.x = trap.x;
-          runner.y = platform.y;
-          runner.previousX = runner.x;
-          runner.previousY = runner.y;
-          runner.vx = 0;
-          runner.vy = 0;
-          runner.grounded = true;
-          runner.groundId = platform.id;
-          runner.platformId = platform.id;
-          runner.localX = runner.x - platformLeft(platform);
-          runner.falling = false;
-          runner.groundRoute = null;
-          runner.autoVx = 0;
-          runner.targetId = null;
-          runner.autoTargetId = null;
-          runner.autoLandingX = null;
-          runner.landingX = null;
-          runner.walkInDir = 0;
-          runner.entryFrom = null;
-          if (runner === hero) { jumpBufferedUntil = 0; targetPlatformId = null; }
-          spawnDust(runner.x, runner.y + 3, 5, C.pale);
-          return true;
-        }
-
-        function updateBearTraps() {
-          for (const platform of platforms) {
-            const trap = platform.trap;
-            if (!trap || trap.sprung || !platformIsSolid(platform)) continue;
+        function updateCannons(dt) {
+          for (const p of platforms) {
+            const c = p.cannon;
+            if (!c || p.collapsed || sceneScreenY(p.y) < -50 || sceneScreenY(p.y) > height + 50) continue;
+            // The fuse burns at the end of the cycle. Fire once as the cycle wraps.
+            if (mod(simTime + c.phase, c.period) >= dt) continue;
+            const x = c.x + c.dir * 27, y = p.y + 19;
+            cannonballs.push({ x, y, previousX: x, previousY: y, vx: c.dir * 230, radius: 8 });
+          }
+          cannonballs = cannonballs.filter(ball => {
+            ball.previousX = ball.x;
+            ball.x += ball.vx * dt;
+            if (sceneScreenX(ball.x) < -30 || sceneScreenX(ball.x) > width + 30 ||
+                sceneScreenY(ball.y) < -60 || sceneScreenY(ball.y) > height + 60) return false;
             for (const runner of [hero, ...buddies]) {
-              if (!runner.grounded || marioGroundId(runner) !== platform.id ||
-                  runner.dead || runner.trapped || runner.warp || runner.entryPending) continue;
-              const left = Math.min(runner.previousX ?? runner.x, runner.x);
-              const right = Math.max(runner.previousX ?? runner.x, runner.x);
-              // Sweep the feet so a quick run cannot skip the pressure plate.
-              if (left <= trap.x + 12 && right >= trap.x - 12) {
-                catchInBearTrap(runner, platform);
-                break;
+              if (projectileHitsMario(ball, runner)) {
+                defeatMario(runner, ball);
+                return false;
               }
             }
-          }
-          for (const runner of [hero, ...buddies]) {
-            if (!runner.trapped) continue;
-            const platform = platformById(runner.trapped.platformId);
-            if (!platform?.trap) continue; // An offscreen captive waits for reuse.
-            const trap = platform.trap;
-            const age = simTime - runner.trapped.caughtAt;
-            const tug = Math.sin(age * 4) * Math.min(age * 3, prefersReducedMotion ? 0.4 : 2.5);
-            runner.previousX = runner.x;
-            runner.previousY = runner.y;
-            runner.x = clamp(runner.trapped.x + tug, trap.anchorX - trap.length, trap.anchorX + trap.length);
-            runner.y = platform.y;
-            runner.localX = runner.x - platformLeft(platform);
-            runner.vx = 0;
-            runner.vy = 0;
-            trap.x = runner.x;
-          }
+            return true;
+          });
         }
 
-        function drawBearTrap(platform) {
-          const trap = platform.trap;
-          const floor = screenY(platform.y);
-          const x = worldLeft + trap.x;
-          const anchor = worldLeft + trap.anchorX;
-          const distance = x - anchor;
-          const links = Math.max(4, Math.ceil(Math.abs(distance) / 7));
-          ctx.strokeStyle = C.ink;
-          ctx.lineWidth = 1.7;
-          for (let i = 0; i < links; i++) {
-            const t = (i + 0.5) / links;
-            const sag = Math.sin(t * Math.PI) * (trap.sprung ? 1 : 3.5);
-            ctx.beginPath();
-            ctx.ellipse(lerp(anchor, x, t), floor - 2 + sag, 4.5, i % 2 ? 1.5 : 2.8, 0, 0, TAU);
-            ctx.stroke();
-          }
-          fillCircle(anchor, floor - 2, 5, C.ink);
-          fillCircle(anchor, floor - 2, 2.6, '#CFDCEA');
-          fillRound(x - 15, floor - 1, 30, 5, 2, C.ink);
-          fillRound(x - 12, floor - 1, 24, 3, 1, '#8093A6');
-          fillRound(x + 18, floor - 3, 8, 6, 2, C.ink);
-          fillRound(x + 19, floor - 2, 6, 3, 1, '#CFDCEA');
-          if (trap.sprung) return;
-          ctx.beginPath();
-          ctx.ellipse(x, floor - 3, 21, 8, 0, 0, TAU);
-          ctx.fillStyle = '#CFDCEA'; ctx.fill();
-          ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke();
-          ctx.beginPath();
-          ctx.ellipse(x, floor - 3, 15, 4, 0, 0, TAU);
-          ctx.fillStyle = C.night; ctx.fill();
-          // Inward teeth surround a small copper pressure plate.
-          ctx.fillStyle = '#CFDCEA';
-          for (let i = 0; i < 10; i++) {
-            const a = i / 10 * TAU;
-            ctx.beginPath();
-            ctx.moveTo(x + Math.cos(a - 0.13) * 18, floor - 3 + Math.sin(a - 0.13) * 6);
-            ctx.lineTo(x + Math.cos(a) * 10, floor - 3 + Math.sin(a) * 2.5);
-            ctx.lineTo(x + Math.cos(a + 0.13) * 18, floor - 3 + Math.sin(a + 0.13) * 6);
-            ctx.closePath(); ctx.fill();
-          }
-          fillOval(x, floor - 2, 6, 2, '#E8BB83');
-        }
-
-        function drawClosedTrapJaws() {
-          for (const platform of platforms) {
-            const trap = platform.trap;
-            if (!trap?.sprung) continue;
-            const y = screenY(platform.y);
-            if (y < -90 || y > height + 90) continue;
-            const snap = clamp((simTime - trap.caughtAt) / 0.12, 0, 1);
-            const x = worldLeft + trap.x;
-            ctx.beginPath();
-            ctx.moveTo(x - 20, y + 1);
-            ctx.lineTo(x - 15, y - 3 - snap * 10);
-            ctx.lineTo(x - 9, y - 2 - snap * 7);
-            ctx.lineTo(x - 5, y - 5 - snap * 5);
-            ctx.lineTo(x, y - 2 - snap * 4);
-            ctx.lineTo(x + 5, y - 5 - snap * 5);
-            ctx.lineTo(x + 9, y - 2 - snap * 7);
-            ctx.lineTo(x + 15, y - 3 - snap * 10);
-            ctx.lineTo(x + 20, y + 1);
-            ctx.closePath();
-            ctx.fillStyle = '#CFDCEA'; ctx.fill();
-            ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8; ctx.stroke();
-          }
-        }
-
-        function drawTetheredRunner(runner) {
-          const y = screenY(runner.y);
-          if (y < -90 || y > height + 120) return;
-          const trap = platformById(runner.trapped.platformId)?.trap;
-          const direction = Math.sign(runner.x - (trap?.anchorX ?? runner.x - 1)) || 1;
-          const phase = (simTime - runner.trapped.caughtAt) * 4;
+        function drawCannon(platform) {
+          const c = platform.cannon;
+          const age = mod(simTime + c.phase, c.period);
+          const recoil = prefersReducedMotion ? 0 : Math.max(0, 1 - age / 0.2) ** 2 * 6;
           ctx.save();
-          ctx.translate(worldLeft + runner.x, y);
-          ctx.rotate(direction * (prefersReducedMotion ? 0.025 : 0.045 + Math.sin(phase) * 0.035));
-          ctx.scale(runner.facing * 0.9, 0.9);
-          runnerTint = marioTint(runner);
-          runnerShape = marioShape(runner);
-          drawBuddyRunner(runner, phase, 0, false);
+          ctx.translate(worldLeft + c.x, screenY(platform.y));
+          ctx.scale(c.dir, 1);
+          fillRound(-18, -12, 32, 9, 4, C.ink);
+          fillRound(-17 - recoil, -30, 40, 22, 10, C.ink);
+          fillRound(-13 - recoil, -27, 34, 14, 6, '#817394');
+          fillRound(2 - recoil, -25, 15, 3, 1.5, '#C5B4CF');
+          fillRound(18 - recoil, -32, 10, 25, 3, C.ink);
+          fillRound(20 - recoil, -30, 5, 21, 2, '#A79BB8');
+          fillCircle(-5, -12, 10, C.ink);
+          fillCircle(-5, -12, 7, '#D69B75');
+          fillCircle(-5, -12, 2.6, C.ink);
+          capsule(-13, -26, -19, -34, 3, C.ink);
+          if (age > c.period - 0.6) {
+            sparkle(-19, -34, prefersReducedMotion ? 4 : 4 + Math.sin(age * 24), '#FFBD67');
+          }
           ctx.restore();
+        }
+
+        function drawCannonballs() {
+          for (const ball of cannonballs) {
+            const x = worldLeft + ball.x, y = screenY(ball.y);
+            fillCircle(x, y, ball.radius, C.ink);
+            fillCircle(x - 1, y - 1, ball.radius - 2, '#665C78');
+            fillOval(x - 3, y - 3, 2.4, 1.6, '#DBD1E2');
+          }
         }
 
         function flameState(platform, atTime = simTime) {
@@ -2385,19 +2308,26 @@
           const f = platform.flame;
           const state = flameState(platform, atTime);
           const mouth = f.x + f.dir * 13;
-          // Quick ignition, a held jet, then a short taper to nothing.
+          // A fast bloom at ignition curls upward and contracts as the fuel cuts off.
           const envelope = state.active ? Math.min(1, state.age / 0.07,
             (FLAME_BURST - state.age) / 0.1) : 0;
           const tip = mouth + f.dir * f.length * Math.max(0, envelope);
-          return { ...state, mouth, tip, left: Math.min(mouth, tip), right: Math.max(mouth, tip) };
+          const swell = Math.max(0, envelope) * (0.92 + 0.08 * Math.sin(state.age * 23));
+          return { ...state, mouth, tip, swell, left: Math.min(mouth, tip), right: Math.max(mouth, tip) };
         }
 
         function flameHitsMario(platform, runner) {
-          if (runner.dead || runner.entryPending || runner.warp || runner.trapped) return false;
-          const flame = flameGeometry(platform);
-          return flame.active && runner.x + HERO_W * 0.3 > flame.left &&
-            runner.x - HERO_W * 0.3 < flame.right && runner.y < platform.y + 29 &&
-            runner.y + HERO_H > platform.y + 7;
+          if (runner.dead || runner.entryPending || runner.warp) return false;
+          return flameTouches(platform, runner.x, runner.y, simTime);
+        }
+
+        function flameTouches(platform, x, y, atTime) {
+          const f = flameGeometry(platform, atTime);
+          if (!f.active || !f.swell || x + HERO_W * 0.3 <= f.left || x - HERO_W * 0.3 >= f.right) return false;
+          const along = clamp((x - f.mouth) / (f.tip - f.mouth), 0, 1);
+          const billow = Math.sin(Math.PI * along) ** 0.6;
+          return y < platform.y + 18 + (6 + 28 * billow) * f.swell &&
+            y + HERO_H > platform.y + 18 - (4 + 9 * billow) * f.swell;
         }
 
         function updateFlames() {
@@ -2405,7 +2335,7 @@
             if (!platform.flame || platform.collapsed) continue;
             for (const runner of [hero, ...buddies]) {
               if (flameHitsMario(platform, runner)) {
-                defeatMario(runner, { x: platform.flame.x, vx: platform.flame.dir * 120 });
+                defeatMario(runner, { x: platform.flame.x, vx: platform.flame.dir * 120 }, true);
               }
             }
           }
@@ -2429,7 +2359,7 @@
 
         function beginWarp(runner, source) {
           const destination = platformById(source.pipe?.toId);
-          if (runner.dead || runner.warp || runner.trapped || !runner.grounded || runner.walkInDir ||
+          if (runner.dead || runner.warp || !runner.grounded || runner.walkInDir ||
               simTime < (runner.warpCooldownUntil || 0) || !warpExitSafe(runner, destination)) return false;
           runner.warp = { fromId: source.id, toId: destination.id, startedAt: simTime, moved: false };
           runner.x = source.pipe.x;
@@ -2526,13 +2456,29 @@
           }
           if (state.active) {
             const length = state.right - state.left;
-            const flicker = prefersReducedMotion ? 0 : Math.sin(simTime * 32) * 2;
-            for (const [scale, color] of [[1, '#EF805C'], [0.78, '#FFBD67'], [0.48, '#FFF2B6']]) {
+            ctx.translate(13, 0);
+            ctx.scale(length, state.swell);
+            const curl = prefersReducedMotion ? 0 : Math.sin(state.age * 26) * 4;
+            // Draw the outer rolling front and two successively hotter, shorter cores.
+            for (const [reach, heat, color] of [[1, 1, '#E85B40'], [0.91, 0.76, '#FF9F42'], [0.65, 0.42, '#FFF0A5']]) {
+              ctx.save();
+              ctx.scale(reach, heat);
               ctx.beginPath();
-              ctx.moveTo(13, -6 * scale);
-              ctx.bezierCurveTo(24, -14 * scale, 35, (-8 + flicker) * scale, 13 + length * scale, 0);
-              ctx.bezierCurveTo(36, (10 + flicker) * scale, 24, 12 * scale, 13, 6 * scale);
-              ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+              ctx.moveTo(0, -4);
+              ctx.bezierCurveTo(0.14, -6, 0.20, -18, 0.32, -25 - curl);
+              ctx.quadraticCurveTo(0.30, -17, 0.39, -16);
+              ctx.bezierCurveTo(0.48, -18, 0.53, -37, 0.69, -36 + curl);
+              ctx.quadraticCurveTo(0.60, -27, 0.69, -24);
+              ctx.bezierCurveTo(0.81, -30, 0.92, -22, 0.96, -16);
+              ctx.quadraticCurveTo(0.88, -18, 0.89, -12);
+              ctx.quadraticCurveTo(1, -10, 1, -2);
+              ctx.bezierCurveTo(0.98, 6, 0.88, 10, 0.77, 7);
+              ctx.bezierCurveTo(0.63, 18, 0.52, 10, 0.44, 10);
+              ctx.bezierCurveTo(0.24, 16, 0.13, 4, 0, 4);
+              ctx.closePath();
+              ctx.fillStyle = color;
+              ctx.fill();
+              ctx.restore();
             }
           }
           ctx.restore();
@@ -2540,12 +2486,12 @@
 
         function drawWarpPipe(platform) {
           const x = worldLeft + platform.pipe.x;
-          const y = screenY(platform.y);
+          const y = screenY(platform.y) - PIPE_RIM_HEIGHT;
           const color = C[platform.pipe.tint];
-          // A short collared pipe embedded in the deck, with an open dark bore.
-          fillRound(x - 21, y + 1, 42, 31, 4, C.ink);
-          fillRound(x - 18, y + 1, 36, 27, 3, color);
-          fillRound(x - 13, y + 5, 6, 20, 2, 'rgba(255,253,252,0.42)');
+          // A short collared pipe standing on the deck, with an open dark bore.
+          fillRound(x - 21, y + 1, 42, PIPE_RIM_HEIGHT - 4, 4, C.ink);
+          fillRound(x - 18, y + 1, 36, PIPE_RIM_HEIGHT - 7, 3, color);
+          fillRound(x - 13, y + 5, 6, 16, 2, 'rgba(255,253,252,0.42)');
           fillRound(x - 28, y - 6, 56, 14, 5, C.ink);
           fillRound(x - 25, y - 4, 50, 9, 4, color);
           fillOval(x, y - 4, 20, 4, C.night);
@@ -2557,11 +2503,19 @@
           for (const runner of [hero, ...buddies]) {
             if (!runner.warp) continue;
             const progress = clamp((simTime - runner.warp.startedAt) / WARP_SECONDS, 0, 1);
-            const visible = runner.warp.moved ? (progress - 0.5) * 2 : 1 - progress * 2;
-            const x = worldLeft + runner.x, y = screenY(runner.y);
+            // Vault onto the raised rim, then sink behind its front edge.
+            // Reverse the same pose at the exit, finishing with feet on the deck.
+            const travel = runner.warp.moved ? (1 - progress) * 2 : Math.min(1, progress * 2);
+            const x = worldLeft + runner.x, floor = screenY(runner.y);
+            const rim = floor - PIPE_RIM_HEIGHT - 4;
+            const onRim = travel >= 0.35;
+            const feet = onRim ? rim + HERO_H * 1.25 * (travel - 0.35) / 0.65 :
+              lerp(floor, rim, Math.sin(travel / 0.35 * Math.PI * 0.5));
             ctx.save();
-            ctx.beginPath(); ctx.rect(x - 24, y - HERO_H - 8, 48, HERO_H + 3); ctx.clip();
-            ctx.translate(x, y + (1 - visible) * HERO_H);
+            if (onRim) {
+              ctx.beginPath(); ctx.rect(x - 30, rim - 64, 60, 64); ctx.clip();
+            }
+            ctx.translate(x, feet);
             ctx.scale(runner.facing * 0.9, 0.9);
             runnerTint = marioTint(runner);
             runnerShape = marioShape(runner);
@@ -2576,7 +2530,51 @@
         function attachSpiny(platform, rng) {
           attachSaw(platform, rng);
           if (!platform.saw) return;
-          Object.assign(platform.saw, { spiny: true });
+          const saw = platform.saw;
+          saw.spiny = true;
+          saw.volleyPeriod = 6.2 + 2 * hash01(platform.id * 863);
+          saw.lastVolley = -1;
+          saw.firstVolleyAt = simTime + 2.8 + hash01(platform.id * 467) * 3.2;
+        }
+
+        function spikeCycle(platform, time = simTime) {
+          const saw = platform.saw;
+          const sinceFirst = time - saw.firstVolleyAt;
+          const age = sinceFirst < 0 ? sinceFirst : mod(sinceFirst, saw.volleyPeriod);
+          const untilVolley = age < 0 ? -age : saw.volleyPeriod - age;
+          const growth = age < 0 ? 1 : clamp((age - 0.55) / 1.6, 0, 1);
+          return { age, growth: growth * growth * (3 - 2 * growth),
+            warning: clamp(1 - untilVolley / SPIKE_WARNING, 0, 1) };
+        }
+
+        function releaseSpikes(platform, time) {
+          const [cx, cy] = sawCenter(platform, time);
+          for (const dir of SPIKE_DIRECTIONS) {
+            // The projectile center starts halfway along the spike on its socket.
+            const x = cx + dir.x * (19 + SPIKE_LENGTH / 2);
+            const y = cy + dir.y * (13 + SPIKE_LENGTH / 2);
+            flyingSpikes.push({ x, y, previousX: x, previousY: y, bornAt: time,
+              vx: dir.x * 158, vy: dir.y * 158, angle: dir.angle, radius: 4 });
+          }
+        }
+
+        function updateFlyingSpikes(dt) {
+          flyingSpikes = flyingSpikes.filter(spike => {
+            const age = simTime - spike.bornAt;
+            if (age >= SPIKE_LIFE) return false;
+            spike.previousX = spike.x;
+            spike.previousY = spike.y;
+            const step = Math.min(age, dt);
+            spike.x += spike.vx * step;
+            spike.y += spike.vy * step;
+            for (const runner of [hero, ...buddies]) {
+              if (projectileHitsMario(spike, runner)) {
+                defeatMario(runner, spike);
+                return false;
+              }
+            }
+            return true;
+          });
         }
 
         function attachSaw(platform, rng) {
@@ -2617,6 +2615,16 @@
             const [cx] = sawCenter(platform);
             const [ahead] = sawCenter(platform, simTime + 0.3);
             consider(cx, ahead, platform.saw.radius + HERO_W * 0.3, true);
+          }
+          for (const spike of flyingSpikes) {
+            if (spike.y + spike.radius > platform.y && spike.y - spike.radius < platform.y + HERO_H) {
+              consider(spike.x, spike.x + spike.vx * 0.3, spike.radius + HERO_W * 0.3, true);
+            }
+          }
+          for (const ball of cannonballs) {
+            if (ball.y + ball.radius > platform.y && ball.y - ball.radius < platform.y + HERO_H) {
+              consider(ball.x, ball.x + ball.vx * 0.3, ball.radius + HERO_W * 0.3, true);
+            }
           }
           for (const barrel of barrels) {
             if (barrel.platformId === platform.id) {
@@ -2805,9 +2813,7 @@
               }
               for (const platform of platforms) {
                 if (!platform.flame) continue;
-                const f = flameGeometry(platform, simTime + t);
-                if (f.active && x > f.left - 16 && x < f.right + 16 &&
-                    y < platform.y + 34 && y + HERO_H > platform.y + 4) return true;
+                if (flameTouches(platform, x, y, simTime + t)) return true;
               }
             }
           }
@@ -2855,25 +2861,40 @@
         /* A slow blade does not need the swept test the barrels use; a circle
            against the body box is honest at this speed. */
         function sawHitsMario(platform, runner) {
-          if (runner.dead || runner.entryPending || runner.warp || runner.trapped) return false;
+          if (runner.dead || runner.entryPending || runner.warp) return false;
           if (!platform.saw.spiny && runner.y + HERO_H <= platform.y) return false;
           const [cx, cy] = sawCenter(platform);
           const dx = Math.max(0, Math.abs(cx - runner.x) - HERO_W * 0.3);
           const dy = cy - clamp(cy, runner.y, runner.y + HERO_H);
+          if (platform.saw.spiny) {
+            const { growth } = spikeCycle(platform);
+            if (growth < 0.1 || runner.y + HERO_H < cy) return false;
+            const length = SPIKE_LENGTH * growth;
+            return (dx / (19 + length)) ** 2 + (dy / (13 + length)) ** 2 < 1;
+          }
           const r = platform.saw.radius;
           return dx * dx + dy * dy < r * r;
         }
 
-        function updateSaws() {
+        function updateSaws(dt) {
           for (const platform of platforms) {
             if (!platform.saw || platform.collapsed) continue;
             if (screenY(platform.y) < -120 || screenY(platform.y) > height + 120) continue;
+            if (platform.saw.spiny) {
+              const { age } = spikeCycle(platform);
+              const volley = Math.floor((simTime - platform.saw.firstVolleyAt) / platform.saw.volleyPeriod);
+              if (volley >= 0 && volley !== platform.saw.lastVolley) {
+                platform.saw.lastVolley = volley;
+                if (age < dt + 1e-8) releaseSpikes(platform, simTime - age);
+              }
+            }
             const [cx] = sawCenter(platform);
             for (const runner of [hero, ...buddies]) {
               if (!sawHitsMario(platform, runner)) continue;
               defeatMario(runner, { x: cx, y: platform.y, vx: Math.sign(runner.x - cx) * 60 });
             }
           }
+          updateFlyingSpikes(dt);
         }
 
         function nextPlatformType() {
@@ -2937,6 +2958,20 @@
           return center - platform.w * 0.5;
         }
 
+        function spawnAsh(runner) {
+          const count = prefersReducedMotion ? 6 : 13;
+          const shades = ['#51495A', '#776F7D', '#A49BA5', '#CBC2C6'];
+          for (let i = 0; i < count; i++) {
+            const variation = hash01(runner.id * 613 + i * 137 + Math.floor(simTime * 60));
+            const angle = TAU * (i + variation * 0.5) / count;
+            const dx = Math.cos(angle), dy = Math.sin(angle);
+            const spread = prefersReducedMotion ? 16 : 48 + variation * 25;
+            particles.push({ kind: 'ash', x: runner.x + dx * 8, y: runner.y + 22 + dy * 13,
+              vx: dx * spread, vy: 23 + dy * spread * 0.55, age: 0,
+              life: 0.45 + variation * 0.3, r: 3 + variation * 7, color: shades[i % shades.length] });
+          }
+        }
+
         function spawnDust(x, y, count, color) {
           if (prefersReducedMotion) return;
           for (let i = 0; i < count; i += 1) {
@@ -2991,7 +3026,8 @@
           drawWarpRunners();
           drawMarioBuddies();
           drawHero();
-          drawClosedTrapJaws();
+          drawFlyingSpikes();
+          drawCannonballs();
           drawBarrels();
           ctx.restore();
         }
@@ -3269,24 +3305,26 @@
             if (platform.saw) drawSaw(platform);
             if (platform.flame) drawFlamethrower(platform);
             if (platform.pipe) drawWarpPipe(platform);
-            if (platform.trap) drawBearTrap(platform);
+            if (platform.cannon) drawCannon(platform);
           }
         }
 
         function drawSawPlatform(platform, sx, sy) {
           const w = platform.w;
-          // Timber and purple metal bands echo the barrels.
-          fillRound(sx, sy, w, 32, 5, '#714B43');
-          fillRound(sx + 3, sy + 3, w - 6, 25, 3, '#D69961');
+          // Keep the track at blade height and fit the timber and bands below it.
+          const top = sy - 2;
+          const faceDepth = PLATFORM_DEPTH - 6;
+          fillRound(sx, top, w, PLATFORM_DEPTH, 5, '#714B43');
+          fillRound(sx + 3, top + 3, w - 6, faceDepth, 3, '#D69961');
           ctx.strokeStyle = '#A96A45';
           ctx.lineWidth = 1.5;
           for (let x = sx + 22; x < sx + w - 10; x += 25) {
-            ctx.beginPath(); ctx.moveTo(x, sy + 6); ctx.lineTo(x, sy + 26); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(x, top + 4); ctx.lineTo(x, top + PLATFORM_DEPTH - 4); ctx.stroke();
           }
-          fillRound(sx + 8, sy + 3, 5, 25, 1, '#66507D');
-          fillRound(sx + w - 13, sy + 3, 5, 25, 1, '#66507D');
+          fillRound(sx + 8, top + 3, 5, faceDepth, 1, '#66507D');
+          fillRound(sx + w - 13, top + 3, 5, faceDepth, 1, '#66507D');
           const trackWidth = platform.saw.span + platform.saw.radius * 2 + 4;
-          fillRound(sx + (w - trackWidth) * 0.5, sy - 2, trackWidth, 4, 2, '#714B43');
+          fillRound(sx + (w - trackWidth) * 0.5, top, trackWidth, 4, 2, '#714B43');
         }
 
         function drawSaw(platform) {
@@ -3327,46 +3365,64 @@
           ctx.restore();
         }
 
-        function drawSpiny(platform) {
-          const [x] = sawCenter(platform);
-          const cx = worldLeft + x;
-          const floor = screenY(platform.y);
-          const facing = Math.cos(simTime * platform.saw.speed + platform.saw.phase) >= 0 ? 1 : -1;
-          const radius = 21;
-          const bodyY = floor - 5;
-          const crimson = '#792441';
-          ctx.fillStyle = crimson;
-          for (const side of [-1, 1]) {
-            const hipX = cx + side * 10;
-            const stride = Math.sin(simTime * (prefersReducedMotion ? 3 : 11) + (side > 0 ? Math.PI : 0));
-            ctx.beginPath();
-            ctx.moveTo(hipX - 4, bodyY - 1);
-            ctx.lineTo(hipX + 4, bodyY - 1);
-            ctx.lineTo(hipX + stride * 2, floor - Math.max(0, stride) * 2);
-            ctx.closePath();
-            ctx.fill();
-          }
-          // One flat-bottomed semicircle; every spike shares its radial center
-          // and fill, so the creature reads as a single warm silhouette.
+        // Attached and airborne spikes use the same iron point and bright bevel.
+        function drawSpike(x, y, angle, length) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(-angle);
           ctx.beginPath();
-          ctx.moveTo(cx - radius, bodyY);
-          for (let i = 0; i < 7; i++) {
-            const start = Math.PI + i * Math.PI / 7;
-            const end = start + Math.PI / 7;
-            const middle = (start + end) * 0.5;
-            ctx.arc(cx, bodyY, radius, start, middle - 0.075);
-            ctx.lineTo(cx + Math.cos(middle) * 31, bodyY + Math.sin(middle) * 31);
-            ctx.lineTo(cx + Math.cos(middle + 0.075) * radius,
-              bodyY + Math.sin(middle + 0.075) * radius);
-            ctx.arc(cx, bodyY, radius, middle + 0.075, end);
-          }
+          ctx.moveTo(0, -3.5);
+          ctx.lineTo(length, 0);
+          ctx.lineTo(0, 3.5);
           ctx.closePath();
-          ctx.fillStyle = crimson;
-          ctx.fill();
-          // Both eyes stay inside the body, looking in the patrol direction.
-          for (const offset of [-5, 5]) {
-            fillOval(cx + offset + facing * 4, bodyY - 9, 2.2, 3.4, '#F1B2C2');
+          ctx.fillStyle = '#AEA3BC'; ctx.fill();
+          ctx.lineJoin = 'round'; ctx.lineWidth = 1.5; ctx.strokeStyle = C.ink; ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(1, -2.3); ctx.lineTo(length * 0.8, 0); ctx.lineTo(1, 0);
+          ctx.closePath(); ctx.fillStyle = '#EEE0CC'; ctx.fill();
+          ctx.restore();
+        }
+
+        function drawFlyingSpikes() {
+          ctx.save();
+          for (const spike of flyingSpikes) {
+            ctx.globalAlpha = clamp((SPIKE_LIFE - (simTime - spike.bornAt)) / 0.18, 0, 1);
+            const x = worldLeft + spike.x - Math.cos(spike.angle) * SPIKE_LENGTH / 2;
+            const y = screenY(spike.y) + Math.sin(spike.angle) * SPIKE_LENGTH / 2;
+            drawSpike(x, y, spike.angle, SPIKE_LENGTH);
           }
+          ctx.restore();
+        }
+
+        function drawSpiny(platform) {
+          const [cx, cy] = sawCenter(platform);
+          const { growth, warning } = spikeCycle(platform);
+          ctx.save();
+          ctx.translate(worldLeft + cx, screenY(cy));
+          // The axles stay grounded while the loaded wooden shell rattles.
+          for (const x of [-12, 12]) {
+            fillCircle(x, 4, 5.5, '#714B43');
+            fillCircle(x, 4, 2.2, '#D69961');
+          }
+          const shake = warning * (prefersReducedMotion ? 0.65 : 3.1);
+          ctx.translate(Math.sin(simTime * 56) * shake, -warning * 1.5);
+          ctx.rotate(Math.sin(simTime * 43) * shake * 0.027);
+          for (const dir of SPIKE_DIRECTIONS) {
+            if (growth > 0.01) drawSpike(dir.x * 19, -dir.y * 13, dir.angle, SPIKE_LENGTH * growth);
+          }
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 20, 14, 0, Math.PI, 2 * Math.PI);
+          ctx.lineTo(18, 4); ctx.lineTo(-18, 4); ctx.closePath();
+          ctx.fillStyle = '#D69961'; ctx.fill();
+          ctx.lineWidth = 2.6; ctx.strokeStyle = '#714B43'; ctx.stroke();
+          ctx.strokeStyle = '#A96A45'; ctx.lineWidth = 1.5;
+          for (const x of [-11, 0, 11]) {
+            ctx.beginPath(); ctx.moveTo(x * 0.72, -12 + Math.abs(x) * 0.1);
+            ctx.quadraticCurveTo(x * 1.15, -5, x, 1); ctx.stroke();
+          }
+          fillOval(-4, -10, 5, 1.4, '#EBC18A');
+          fillRound(-21, -1, 42, 6, 2, C.ink);
+          for (const x of [-15, 15]) fillCircle(x, 1.8, 1.35, '#DAD0DC');
+          ctx.restore();
         }
 
         function applyPlatformPulse(cx, sy, pulse) {
@@ -3416,8 +3472,8 @@
         function drawSolidPlatform(platform, sx, sy) {
           const w = platform.w;
           ctx.save();
-          fillRound(sx, sy - 5, w, 15, 4, '#66507D');
-          fillRound(sx + 4, sy - 3, w - 8, 8, 3, '#B7E8D9');
+          fillRound(sx, sy - 5, w, PLATFORM_DEPTH, 4, '#66507D');
+          fillRound(sx + 4, sy - 3, w - 8, PLATFORM_DEPTH - 7, 3, '#B7E8D9');
           ctx.restore();
         }
 
@@ -3428,10 +3484,10 @@
         function drawMovingPlatform(platform, sx, sy) {
           const w = platform.w;
           ctx.save();
-          fillRound(sx, sy - 5, w, 15, 7, C.ink);
-          fillRound(sx + 4, sy - 3, w - 8, 8, 5, C.pale);
+          fillRound(sx, sy - 5, w, PLATFORM_DEPTH, 7, C.ink);
+          fillRound(sx + 4, sy - 3, w - 8, PLATFORM_DEPTH - 7, 5, C.pale);
 
-          const midY = sy + 1;
+          const midY = sy - 3 + (PLATFORM_DEPTH - 7) / 2;
           ctx.fillStyle = C.ink;
           ctx.beginPath();
           ctx.moveTo(sx + 7, midY);
@@ -3465,15 +3521,15 @@
             ctx.save();
             if (settle < 1) {
               ctx.globalAlpha = settle;
-              ctx.translate(left + size * 0.5, top + 9.5);
+              ctx.translate(left + size * 0.5, top + CRUMBLE_HEIGHT * 0.5);
               ctx.scale(0.55 + settle * 0.45, 0.4 + settle * 0.6);
-              ctx.translate(-(left + size * 0.5), -(top + 9.5));
+              ctx.translate(-(left + size * 0.5), -(top + CRUMBLE_HEIGHT * 0.5));
             }
             ctx.fillStyle = brick.index % 2 ? '#D97882' : '#EEA2A7';
-            ctx.fillRect(left, top, size, 19);
+            ctx.fillRect(left, top, size, CRUMBLE_HEIGHT);
             ctx.strokeStyle = '#6C4555';
-            ctx.lineWidth = 1.4;
-            ctx.strokeRect(left, top, size, 19);
+            ctx.lineWidth = CRUMBLE_OUTLINE;
+            ctx.strokeRect(left, top, size, CRUMBLE_HEIGHT);
             if (progress > 0.08) {
               ctx.beginPath();
               ctx.moveTo(left + size * 0.28, top + 1);
@@ -3524,6 +3580,9 @@
               ctx.fillStyle = particle.color;
               ctx.fillRect(-particle.w * 0.5, -particle.h * 0.5, particle.w, particle.h);
               ctx.restore();
+            } else if (particle.kind === 'ash') {
+              const radius = particle.r * (0.7 + age * 1.25);
+              fillOval(sx, sy, radius, radius * 0.85, particle.color);
             } else if (particle.kind === 'cloud') {
               ctx.save();
               ctx.translate(sx, sy);
@@ -3661,6 +3720,7 @@
         }
 
         function drawDefeatedMario(runner) {
+          if (runner.ashed) return;
           const y = screenY(runner.y);
           if (y < -90 || y > height + 120) return;
           ctx.save();
@@ -3678,7 +3738,6 @@
           for (const buddy of buddies) {
             if (buddy.entryPending || buddy.warp) continue;
             if (buddy.dead) { drawDefeatedMario(buddy); continue; }
-            if (buddy.trapped) { drawTetheredRunner(buddy); continue; }
             const sx = worldLeft + buddy.x;
             const sy = screenY(buddy.y);
             if (sy < -90 || sy > height + 120) continue;
@@ -3737,11 +3796,7 @@
           const armReach = ARM_ANCHOR[runnerShape] || ARM_ANCHOR.square;
           let armBack;
           let armFront;
-          if (buddy.trapped) {
-            const pull = prefersReducedMotion ? 0 : Math.sin(phase) * 0.12;
-            armBack = 3.05 + pull;
-            armFront = 0.12 - pull;
-          } else if (panic) {
+          if (panic) {
             armBack = 3.55;
             armFront = -0.4;
           } else if (!buddy.grounded) {
@@ -3768,7 +3823,6 @@
         function drawHero() {
           if (hero.entryPending || hero.warp) return;
           if (hero.dead) { drawDefeatedMario(hero); return; }
-          if (hero.trapped) { drawTetheredRunner(hero); return; }
           const sx = worldLeft + hero.x;
           const sy = screenY(hero.y);
           const hurt = hero.stumbleUntil > simTime;
@@ -3984,6 +4038,7 @@
         }
 
         function marioIsOnStage(runner, margin = 0) {
+          if (runner.ashed) return false;
           const sx = sceneScreenX(runner.x);
           const sy = sceneScreenY(runner.y);
           return sx > -26 - margin && sx < width + 26 + margin &&

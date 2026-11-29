@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../pieces/059-moon-orchard/orchard.js', import.meta.url), 'utf8').replace(/\}\)\(\);\s*$/, `
+  // Observe paired emission at the shared trigger.
+  const firedPairs=[],originalFireWeapons=fireWeapons;
+  fireWeapons=(r,dt)=>{const before=new Set(shots);originalFireWeapons(r,dt);const born=shots.filter(s=>!before.has(s));if(born.length)firedPairs.push(born);};
   globalThis.check = {
-    update, draw, resize, toggle, crater, collision, explode, updateWreck, terrainY, partBounds, makeRover, beginWave, updateWaves, spawnSaucer, ufoY, UFO_TYPES, spawnTurret, updateTurrets, fireWeapons, gunMuzzles, activeBurstCount, firingOpportunity, targetPosition, segmentBox, updateDepthLayers, drawDepthLayer, depthBase, buildingExit, fillCityGround, spawnGroundPattern, GROUND_PATTERNS,
+    firedPairs,
+    update, draw, resize, toggle, crater, pitPlacement, collision, explode, updateWreck, terrainY, partBounds, makeRover, beginWave, updateWaves, spawnSaucer, ufoY, UFO_TYPES, spawnTurret, updateTurrets, fireWeapons, gunMuzzles, activeBurstCount, firingOpportunity, targetPosition, segmentBox, updateDepthLayers, drawDepthLayer, depthBase, buildingExit, buildingX, fillCityGround, updateCityContacts, spawnGroundPattern, GROUND_PATTERNS,
     stepWreck(dt, moving=false) {const travel=moving?SPEED*dt:0; scroll+=travel; obstacles.forEach(o=>o.x-=travel); updateWreck(dt,travel);},
     buggyX: () => rovers[0].x,
     quiet() { obstacleClock=ufoClock=turretClock=1e6; ufos=[]; turretShots=[]; waveQueue=[]; obstacles=obstacles.filter(o=>o.kind!=='turret'); rovers.forEach(r=>r.shotClock=1e6); },
     isolate() { rovers=[rovers[0]]; },
     get state() { const r=rovers[0]; return {w,h,ground,scroll,shots,sparks,obstacles,ufos,bombs,time,jump:r.jump,jumps,craters,paused,roverX:r.x,roverVX:r.vx,crashTime:r.crashTime,deaths,wreck,lastCrash:r.lastCrash,rovers,phase,cycle,grownBuildings,waveNumber,waveQueue,turretShots,depthLayers}; },
-    set scene(s) { const r=rovers[0]; if(s.obstacles) obstacles=s.obstacles; if(s.bombs) bombs=s.bombs; if(s.shots) shots=s.shots; if(s.ufos) ufos=s.ufos; if(s.turretShots) turretShots=s.turretShots; if(s.time !== undefined) time=s.time; if(s.roverX !== undefined) r.x=s.roverX; if(s.roverVX !== undefined) r.vx=s.roverVX; if(s.jump !== undefined) r.jump=s.jump; if(s.velocity !== undefined) r.velocity=s.velocity; },
+    set scene(s) { const r=rovers[0]; if(s.grownBuildings)grownBuildings=s.grownBuildings;if(s.wreck)wreck=s.wreck; if(s.obstacles) obstacles=s.obstacles; if(s.bombs) bombs=s.bombs; if(s.shots) shots=s.shots; if(s.ufos) ufos=s.ufos; if(s.turretShots) turretShots=s.turretShots; if(s.time !== undefined) time=s.time; if(s.roverX !== undefined) r.x=s.roverX; if(s.roverVX !== undefined) r.vx=s.roverVX; if(s.jump !== undefined) r.jump=s.jump; if(s.velocity !== undefined) r.velocity=s.velocity; },
   };
 })();`);
 function setup(width = 1280, height = 720, reduced = false) {
@@ -34,18 +38,20 @@ for (const [width,height] of [[1280,720],[390,844],[844,390]]) {
   assert.equal(check.state.rovers.length,1,'exactly one buggy');
   assert.ok(check.state.ufos.length===3,'opening three-scout formation');
   let aliveSum=0, saucerSum=0; const encounteredTypes=new Set(); let sawTurret=false, sawTurretShot=false;
-  const shotLog=[],crashTimes=[],turretTimes=[];let priorDeaths=0;const seenTurrets=new Set();let rearFrames=0,drivingFrames=0;
-  let previous = new Set(), maxJump = 0, sawSmall = false, sawBig = false;
+  const shotLog=[],crashTimes=[],turretTimes=[];let priorDeaths=0;const seenTurrets=new Set();let rearFrames=0,drivingFrames=0,replacementRun=0,longestReplacementRun=0;
+  let previousPairCount = 0, maxJump = 0, sawSmall = false, sawBig = false;
   let minX = Infinity, maxX = -Infinity, previousX = check.buggyX(), forward = false, backward = false;
   for(let i=0;i<60*180;i++) {
     check.update(1/60);
     const s = check.state, x = check.buggyX();
     if(s.deaths>priorDeaths){crashTimes.push(s.time);priorDeaths=s.deaths;}
+    if(s.phase==='driving'&&s.rovers[0].generation>0){replacementRun+=1/60;longestReplacementRun=Math.max(longestReplacementRun,replacementRun);}else if(s.rovers[0].crashTime)replacementRun=0;
     if(s.phase==='driving'){drivingFrames++;rearFrames+=x<=s.w*.34;assert.ok(x<=s.w*.42+.01,'avoidance stays in the back portion of the screen');}
     for(const t of s.obstacles.filter(o=>o.kind==='turret'))if(!seenTurrets.has(t)){seenTurrets.add(t);turretTimes.push(s.time);}
     for(const b of s.bombs){assert.equal(b.vx,0,'foreground bombs fall vertically');}
     for(const u of s.ufos)assert.ok(u.vx<0,'attack waves come from ahead');
     s.ufos.forEach(u=>encounteredTypes.add(u.type));
+    assert.equal(s.rovers.length,1,'the patrol is the only buggy throughout play and rebirth');
     sawTurret ||= s.obstacles.some(o=>o.kind==='turret'); sawTurretShot ||= s.turretShots.length>0;
     assert.ok(s.obstacles.filter(o=>o.kind==='turret').length<=3 && s.turretShots.length<=8,'turret traffic is bounded');
     aliveSum+=s.rovers.filter(r=>!r.crashTime).length; saucerSum+=s.ufos.length;
@@ -53,13 +59,12 @@ for (const [width,height] of [[1280,720],[390,844],[844,390]]) {
     minX = Math.min(minX,x); maxX = Math.max(maxX,x);
     for(const r of s.rovers) assert.ok(r.x>=20 && r.x<=s.w-22,'every buggy stays in bounds');
     assert.ok(s.ufos.length<=6 && s.bombs.length<=4,'crowd sizes remain bounded');
-    const fresh = s.shots.filter(shot => shot.owner===0 && !previous.has(shot));
+    const fresh=check.firedPairs.slice(previousPairCount).flat();previousPairCount=check.firedPairs.length;
     if(fresh.length) {
       assert.equal(fresh.length,2,'each trigger releases both cannons together');
       assert.equal(fresh[0].burstId,fresh[1].burstId,'paired rounds share one burst');
       shotLog.push(...fresh);
     }
-    previous = new Set(s.shots);
     for(const shot of s.shots) assert.ok((shot.vx===320 && shot.vy===0)||(shot.vx===0 && shot.vy===-320),'shots travel only straight forward or upward');
     assert.ok(check.activeBurstCount()<=3 && s.shots.length<=6,'at most three paired bursts remain airborne');
     maxJump = Math.max(maxJump,s.jump);
@@ -75,9 +80,11 @@ for (const [width,height] of [[1280,720],[390,844],[844,390]]) {
   assert.ok(forward && backward && maxX-minX > check.state.w*.08, 'rover travels both directions over a substantial range');
   assert.ok(maxJump > 40 && maxJump < 46, 'lower controlled hops');
   assert.ok(sawSmall && sawBig, 'both rock sizes spawn');
-  assert.ok(check.state.deaths > 0 && check.state.deaths <= 6, 'occasional crashes rather than repeated routine collisions');
+  // Solo play has no opponent-wreck pauses or opposing fire clearing hazards.
+  // Keep its three-minute loss budget separate from the former duel baseline.
+  assert.ok(check.state.deaths > 0 && check.state.deaths <= 7, 'solo patrol hazard crashes remain occasional');
   assert.ok(crashTimes.length===0 || crashTimes[0]>6,'no scripted drive into an opening ditch');
-  assert.ok(crashTimes.length<2 || crashTimes[1]-crashTimes[0]>25,'learned driver gets a longer patrol after the first death');
+  assert.ok(longestReplacementRun>25,'replacement sustains a patrol for over 25 driving seconds, excluding rebirth');
   assert.ok(rearFrames/drivingFrames>.8,'buggy stays toward the rear while advancing through denser ground phrases');
   assert.ok(turretTimes.slice(1).some((t,i)=>t-turretTimes[i]>16),'turret pacing includes long empty stretches');
   for (const color of ['#25232b','#dcc3f5','#b7a8c9','#7fc9ba','#ffedca','#ff792e']) assert.ok(sim.colors.has(color), 'reference palette is rendered');
@@ -218,7 +225,7 @@ const lowChips=setup().check;lowChips.quiet();lowChips.scene={obstacles:[{kind:'
 assert.equal(lowChips.firingOpportunity(),false,'fixed forward barrel does not waste bursts on chips below its lane');
 console.log('Five ground phrases, low chips, repeated hops, landing rests and 60/25fps clearance passed.');
 
-// The first buggy reacts to a ditch; experience adds actual landing foresight.
+// Ditch planning works from the first life; the beginner is not sacrificed to a hole.
 for(const generation of [0,1]) {
  const c=setup().check;c.quiet();const r=c.state.rovers[0];r.generation=generation;
  c.scene={obstacles:[{kind:'pit',x:r.x+150,size:32}],bombs:[],shots:[],ufos:[]};
@@ -230,9 +237,52 @@ for(const generation of [0,1]) {
  const c=setup().check;c.quiet();const r=c.state.rovers[0];r.generation=generation;
  c.scene={obstacles:[{kind:'pit',x:r.x+150,size:28},{kind:'pit',x:r.x+195,size:28}],bombs:[],shots:[],ufos:[]};
  for(let i=0;i<7*60 && !c.state.deaths;i++)c.update(1/60);
- assert.equal(c.state.deaths,generation===0?1:0,'landing foresight improves the same close-pit encounter after learning');
+ assert.equal(c.state.deaths,0,'both generations rehearse the close-pit landing');
 }
-console.log('Beginner clears a simple ditch; learned driver clears the close-pit encounter the beginner misjudges.');
+console.log('First and replacement buggies clear simple and close-pit encounters.');
+
+// Regression: a future unsafe landing must not veto the current ditch crossing.
+// The wider pair needs two hops using the short island between the holes.
+for(const generation of [0,1])for(const dt of [1/60,1/30,1/25])for(const width of [390,1280])for(const [gap,a,b]of [[32,29,35],[45,28,28],[65,31,40]]) {
+ const c=setup(width,720).check;c.quiet();const r=c.state.rovers[0];r.generation=generation;
+ c.scene={obstacles:[{kind:'pit',x:r.x+150,size:a},{kind:'pit',x:r.x+150+gap,size:b}],bombs:[],ufos:[],shots:[]};
+ for(let t=0;t<7&&!c.state.deaths;t+=dt)c.update(dt);
+ assert.equal(c.state.deaths,0,`ditch pair gap${gap}, generation${generation}, ${width}px, ${Math.round(1/dt)}fps`);
+ assert.ok(c.state.jumps>=(gap===65?2:1),'crossing uses real hops, including a second takeoff from the landing island');
+ assert.ok(c.state.roverX<=c.state.w*.42,'ditch protection preserves the rear lane');
+}
+console.log('36 ditch-pair regressions: both generations, phone/desktop and 60/30/25fps passed.');
+
+// Bomb runs must not cut away the islands needed for successive real hops.
+for(const generation of [0,1])for(const dt of [1/60,1/30,1/25])for(const width of [390,1280])for(const offsets of [[0,45,90,135,180,225],[0,65,130,195],[0,75,150,225],[0,34,68,102,136]]) {
+ const c=setup(width,720).check;c.quiet();const r=c.state.rovers[0];r.generation=generation;
+ const start=r.x+150;
+ for(const offset of offsets)c.crater(start+offset,40);
+ const pits=c.state.obstacles.filter(o=>o.kind==='pit').sort((a,b)=>a.x-b.x);
+ assert.ok(pits.length>=2,'bomb runs retain multiple real holes');
+ for(let i=1;i<pits.length;i++)assert.ok(pits[i].x-pits[i].size/2-pits[i-1].x-pits[i-1].size/2>=40-1e-8,'every separate crater preserves a full landing island');
+ assert.ok(pits.every(o=>o.size>=22&&o.size<=40),'no microscopic slots or oversized gaps');
+ for(let t=0;t<11&&!c.state.deaths;t+=dt)c.update(dt);
+ assert.equal(c.state.deaths,0,`bomb-chain ${offsets}, generation${generation}, ${width}px, ${Math.round(1/dt)}fps`);
+ assert.ok(c.state.jumps>=pits.length,'each surviving hole is crossed with a real jump');
+}
+const mixedDitches=setup().check;mixedDitches.quiet();
+const future=mixedDitches.state.w+35+212;
+mixedDitches.crater(future-60,40);mixedDitches.spawnGroundPattern(0);
+assert.equal(mixedDitches.state.obstacles.filter(o=>o.kind==='pit').length,1,'authored pits cannot consume a bomb crater landing island');
+const bombAfterPhrase=setup().check;bombAfterPhrase.quiet();bombAfterPhrase.spawnGroundPattern(0);bombAfterPhrase.crater(bombAfterPhrase.state.w+35+212-60,40);
+assert.equal(bombAfterPhrase.state.obstacles.filter(o=>o.kind==='pit').length,1,'bombs also preserve an authored ditch landing island');
+const forecast=setup().check;forecast.quiet();
+forecast.scene={obstacles:[{kind:'pit',x:300,size:40}],bombs:[{x:365,y:forecast.state.ground-1,vy:32,vx:0}]};
+assert.equal(forecast.collision(347,0,.3),null,'driver does not imagine a crater where the landing island blocks excavation');
+forecast.scene={bombs:[{x:420,y:forecast.state.ground-1,vy:32,vx:0}]};
+assert.ok(forecast.collision(402,0,.3),'driver still anticipates a real future crater on open ground');
+const reopenRoute=setup().check;reopenRoute.quiet();
+const restored={kind:'pit',x:300,size:40,fill:1},neighborPit={kind:'pit',x:360,size:40};
+reopenRoute.scene={obstacles:[restored,neighborPit]};reopenRoute.crater(300,40);
+assert.equal(restored.fill,1,'a bomb cannot reopen filled ground when that would remove the only landing island');
+assert.equal(neighborPit.size,40,'existing holes never shrink or move to make a route');
+console.log('48 bomb-chain regressions: preserved landing islands, real successive hops, mixed authored/crater placement and safe reopening passed at60/30/25fps.');
 
 // Wreckage uses actual buggy parts, travels in every direction, and stays put
 // in terrain coordinates after friction brings it to rest.
@@ -242,7 +292,7 @@ for (const dt of [1/60,1/30,1/25]) {
   c.explode(r,{kind:'rock'});
   const parts=[...c.state.wreck];
   assert.equal(parts.filter(p=>p.kind==='wheel').length,3,'three recognizable wheels detach');
-  for(const kind of ['chassis','cockpit','cannon','mast','axle']) assert.ok(parts.some(p=>p.kind===kind),`${kind} detaches`);
+  for(const kind of ['chassis','cockpit','cannon','mast','axle','cargo']) assert.ok(parts.some(p=>p.kind===kind),`${kind} detaches`);
   assert.ok(parts.some(p=>p.vx>20) && parts.some(p=>p.vx< -20),'parts fly left and right on screen');
   assert.ok(parts.some(p=>p.vy>20) && parts.some(p=>p.vy< -20),'parts fly up and down');
   for(let t=0;t<4;t+=dt)c.stepWreck(dt);
@@ -275,6 +325,22 @@ for(let i=0;i<120;i++)craterDebris.stepWreck(1/60);
 assert.ok(wheel.settled && wheel.y>oldY,'wheel comes to rest on the new crater floor');
 console.log('Recognizable debris, full-direction blast, bouncing/settling at 60/30/25fps, terrain anchoring and crater floors passed.');
 
+// One physical box is the shared source of three distinct unfolding modules.
+for(const [width,height]of [[1280,720],[390,844]])for(const dt of [1/60,1/30,1/25])for(const position of [.19,.28,.42])for(const lift of [0,42]) {
+ const c=setup(width,height).check;c.quiet();const r=c.state.rovers[0];r.x=c.state.w*position;r.jump=lift;
+ c.explode(r,{kind:'rock'});
+ const boxes=c.state.cycle.parts.filter(p=>p.kind==='cargo');
+ assert.equal(boxes.length,1,'only the visible rear box detaches');assert.equal(c.state.cycle.parts.length,11);
+ for(let i=0;i<600&&c.state.phase!=='growing';i++)c.update(dt);
+ assert.equal(c.state.phase,'growing');const buildings=c.state.cycle.buildings;assert.equal(buildings.length,3);
+ for(const b of buildings){assert.equal(b.source,boxes[0]);assert.equal(b.x,boxes[0].x+b.offset);assert.ok(Math.abs(c.buildingX(b,0)-boxes[0].x)<1e-8,'every module starts at the same landed box');assert.equal(b.color,r.color);}
+ const ordered=[...buildings].sort((a,b)=>a.x-b.x);
+ for(let i=1;i<ordered.length;i++)assert.ok(ordered[i].x-ordered[i-1].x>(ordered[i].width+ordered[i-1].width)/2,'deployed modules have clear gaps');
+ assert.equal(buildings.filter(b=>b.spawn).length,1,'one cluster has one replacement garage');
+ assert.ok(buildings.filter(b=>!b.spawn).every(b=>b.x<buildings[0].x),'neighbors stay behind the departure path');
+}
+console.log('One rear cargo box: three shared-root modules, opening spread, clear footprints, inherited paint and one garage passed across cruise positions, hop heights and60/30/25fps.');
+
 // Death halts all terrain, then actual settled parts become buildings and one
 // ordinary building that releases the rover. The next rover must drive out before scrolling resumes.
 for (const dt of [1/60,1/30,1/25]) {
@@ -294,13 +360,17 @@ for (const dt of [1/60,1/30,1/25]) {
     }
     if(s.phase==='growing') {
       assert.ok(s.cycle.parts.every(p=>p.settled),'growth waits for every part to settle');
-      assert.equal(s.cycle.buildings.length,s.cycle.parts.length,'each piece becomes a building');
+      assert.equal(s.cycle.buildings.length,3,'one cargo box unfolds three buildings');
+      assert.equal(s.cycle.buildings[0].source.kind,'cargo','fort source is the actual carried box');
+      assert.ok(s.cycle.parts.filter(p=>!p.building).length>=10,'all other fragments stay as recognizable wreckage');
+      s.cycle.buildings.forEach(b=>assert.equal(b.x,b.source.x+b.offset,'each structure unfolds outward from the actual resting box'));
+      for(let a=0;a<s.cycle.buildings.length;a++)for(let b=a+1;b<s.cycle.buildings.length;b++)assert.ok(Math.abs(s.cycle.buildings[a].x-s.cycle.buildings[b].x)>(s.cycle.buildings[a].width+s.cycle.buildings[b].width)/2,'deployed buildings leave clear gaps');
       assert.equal(s.cycle.buildings.filter(b=>b.spawn).length,1,'exactly one compact garage releases the rover');
       origin=s.cycle.origin;
-      assert.ok(new Set(s.cycle.buildings.filter(b=>!b.spawn).map(b=>b.style)).size>=4,'each city mixes several building silhouettes');
+      assert.equal(new Set(s.cycle.buildings.map(b=>b.source)).size,1,'all three buildings retain one visible source box');
       s.cycle.buildings.forEach((b,i)=>{
-        assert.equal(b.height,b.spawn?34:.9*3*(b.source.kind==='wheel'?64+i*8:36+i%4*8),'wreck towers are ten percent smaller; garage preserves buggy clearance');
-        assert.equal(b.width,b.spawn?44:.9*3*(14+i%3*4),'garage is narrower than its former 60px width');
+        assert.equal(b.height,[34,40,30][i],'garage plus two different neighboring heights');
+        assert.equal(b.width,[44,24,20][i],'three distinct compact building footprints');
         assert.equal(b.door,0,'garage shutter stays closed while buildings grow');
       });
     }
@@ -341,7 +411,7 @@ for(const dt of [1/60,1/25]) {
  c.scene={obstacles:[covered,untouched],bombs:[],roverX:140};
  c.explode(c.state.rovers[0],{kind:'pit'});
  c.state.cycle.parts.forEach((p,i)=>{
-  p.x=100+i*6;p.angle=0;p.vx=p.vy=p.spin=0;p.settled=true;
+  p.x=p.kind==='cargo'?104:100+i*6;p.angle=0;p.vx=p.vy=p.spin=0;p.settled=true;
   const [width,height]=c.partBounds(p);
   p.y=Math.min(c.terrainY(p.x),c.terrainY(p.x-width*.35),c.terrainY(p.x+width*.35))-height/2;
  });
@@ -368,11 +438,13 @@ console.log('City-covered holes fill visibly and physically, foundations rise, n
 // Growing cities blast neighboring hazards once, not only objects directly
 // beneath their foundations. Nearby holes fill; distant hazards survive.
 const clearance=setup().check;clearance.quiet();
-const rockNear={kind:'rock',x:258,size:26,hp:3},turretNear={kind:'turret',x:146,size:18,hp:3};
+const rockNear={kind:'rock',x:258,size:26,hp:3},turretNear={kind:'turret',x:150,size:18,hp:3};
 const pitNear={kind:'pit',x:255,size:20},rockFar={kind:'rock',x:400,size:26,hp:3},pitFar={kind:'pit',x:440,size:20};
 clearance.scene={obstacles:[rockNear,turretNear,pitNear,rockFar,pitFar]};
-const city={x:200,width:60,growth:.5,base:clearance.state.ground};
+const city={x:200,width:60,growth:.1,base:clearance.state.ground};
 clearance.fillCityGround([city]);
+assert.ok(!rockNear.dead&&!turretNear.dead&&!pitNear.fill,'settled seed fragments do not blast hazards before growth starts');
+city.growth=.8;clearance.fillCityGround([city]);
 assert.ok(rockNear.dead&&turretNear.dead,'nearby armored rock and turret explode regardless of hit points');
 assert.ok(!clearance.state.obstacles.includes(rockNear)&&!clearance.state.obstacles.includes(turretNear),'exploded hazards leave collision geometry');
 assert.ok(pitNear.cityBlast&&pitNear.fill>0,'a neighboring hole is blasted and starts filling');
@@ -386,6 +458,67 @@ assert.equal(clearance.terrainY(pitNear.x),clearance.state.ground);
 assert.ok(clearance.state.obstacles.includes(rockFar)&&clearance.state.obstacles.includes(pitFar),'distant hazards are preserved');
 assert.equal(rockFar.hp,3);assert.ok(!pitFar.fill&&!pitFar.cityBlast);
 console.log('City growth blasts neighboring turrets, rocks and holes once, clears collisions, and preserves distant hazards.');
+// A moving rover breaks only the foreground buildings its body touches.
+for(const dt of [1/60,1/30,1/25]) {
+  const c=setup().check;c.quiet();
+  const r=c.state.rovers[0];
+  r.x=70;r.vx=0;r.shotClock=1e6;
+  const source={kind:'cargo',x:200,y:c.state.ground-4.5,angle:0,color:'#ed4c95',settled:true,vx:0,vy:0,spin:0};
+  const b={x:200,base:c.state.ground,width:54,height:44,growth:1,color:source.color,source,fort:true};source.building=b;
+  const far={...b,x:430,source:{...source,x:430}};
+  c.scene={grownBuildings:[b,far],wreck:[source]};
+  for(let i=0;i<180&&!b.dead;i++)c.update(dt);
+  assert.ok(b.dead,'the patrol smashes a city on real travel at each frame rate');
+  assert.ok(!c.state.grownBuildings.includes(b)&&c.state.grownBuildings.includes(far),'only the reached building disappears');
+  assert.ok(!c.state.wreck.includes(source),'founding box is consumed with the destroyed building');
+  const rubble=c.state.wreck.filter(p=>p.kind==='wall'||p.kind==='window');
+  assert.equal(rubble.length,18);assert.ok(rubble.every(p=>p.color===b.color&&!p.building),'rubble inherits facade paint without new founders');
+  assert.ok(rubble.some(p=>p.vx<0)&&rubble.some(p=>p.vx>0)&&rubble.some(p=>p.vy<0),'masonry blasts in multiple directions');
+  assert.equal(c.state.phase,'driving');assert.equal(c.state.deaths,0,'demolition does not kill the rover or stop the camera');
+  const sparks=c.state.sparks.length;c.updateCityContacts();assert.equal(c.state.sparks.length,sparks,'one explosion per building');
+  for(let i=0;i<400;i++)c.stepWreck(dt);
+  assert.ok(rubble.every(p=>p.settled),'building rubble bounces then rests');
+  c.draw();
+}
+{
+const passage=setup().check;passage.quiet();
+const pr=passage.state.rovers[0],pg=passage.state.ground;
+const makeCity=x=>({x,base:pg,width:44,height:34,growth:1,color:'#ed4c95',source:{kind:'cargo',angle:0}});
+const home=makeCity(100),neighbor=makeCity(225);home.spawn=true;home.deck=14;
+passage.scene={grownBuildings:[home,neighbor]};pr.homeBuilding=home;pr.x=100;pr.prevX=100;pr.prevY=pg-10;
+passage.updateCityContacts();assert.ok(!home.dead,'new rover can emerge through its own garage');
+pr.x=160;pr.prevX=130;passage.updateCityContacts();assert.ok(!home.dead,'outgoing swept segment does not smash home on the clearance frame');assert.ok(!pr.homeBuilding,'garage immunity expires after the rover clears the exit');
+pr.prevX=160;pr.x=70;passage.updateCityContacts();assert.ok(home.dead,'returning rover smashes its former garage with swept contact');
+pr.x=225;pr.prevX=225;pr.jump=100;pr.prevY=pg-110;passage.updateCityContacts();assert.ok(!neighbor.dead,'jump above a building misses it');
+pr.jump=0;pr.prevY=pg-10;passage.updateCityContacts();assert.ok(neighbor.dead,'body contact destroys the building');
+const unfolding=makeCity(225);unfolding.growth=.8;passage.scene={grownBuildings:[unfolding]};passage.updateCityContacts();assert.ok(!unfolding.dead,'unfinished fort is protected during deployment');
+}
+console.log('Foreground city demolition: patrol travel and returning swept contact, one blast, matching settled rubble, garage exit and jump clearance passed at60/30/25fps.');
+
+// One common founding box persists until the last building is demolished.
+const sharedRoot=setup().check;sharedRoot.quiet();sharedRoot.explode(sharedRoot.state.rovers[0],{kind:'rock'});
+for(let i=0;i<1200&&sharedRoot.state.phase!=='driving';i++)sharedRoot.update(1/60);
+assert.equal(sharedRoot.state.phase,'driving');
+const modules=[...sharedRoot.state.grownBuildings].sort((a,b)=>a.x-b.x),seed=modules[0].source;
+assert.equal(modules.length,3);assert.ok(modules.every(b=>b.source===seed));
+const demolitionRover=sharedRoot.state.rovers[0];delete demolitionRover.homeBuilding;
+for(let i=0;i<modules.length;i++) {
+ const b=modules[i];demolitionRover.x=b.x-b.width/2-22+.1;demolitionRover.prevX=demolitionRover.x;
+ demolitionRover.jump=0;demolitionRover.prevY=sharedRoot.state.ground-10;
+ sharedRoot.updateCityContacts();
+ assert.equal(sharedRoot.state.grownBuildings.length,modules.length-i-1,'modules demolish individually as the patrol reaches them');
+ assert.equal(sharedRoot.state.wreck.includes(seed),i<modules.length-1,'the common box survives until the final module is destroyed');
+}
+console.log('Shared city root: one source box survives individual building demolition and disappears with the last module.');
+
+// Replacements must not step off their garage deck into an uncleared ditch.
+const apron=setup(390,844).check;apron.quiet();
+const departurePit={kind:'pit',x:188,size:26},distantPit={kind:'pit',x:240,size:26};
+apron.scene={obstacles:[departurePit,distantPit]};
+apron.fillCityGround([{x:100,width:44,growth:1,base:apron.state.ground,spawn:true,source:{kind:'chassis',angle:0}}]);
+assert.ok(!apron.state.obstacles.includes(departurePit),'growing garage clears the short departure apron');
+assert.ok(apron.state.obstacles.includes(distantPit),'garage apron does not clear distant holes');
+
 
 // Every generation uses one body hue with matching darker tires and inherited wreckage colors.
 const colored=setup().check;colored.quiet();
@@ -506,6 +639,47 @@ ground.scene={obstacles:[{x:300,kind:'pit',size:38}]};
 assert.equal(ground.spawnTurret(300),null,'turrets cannot spawn inside holes');
 ground.scene={obstacles:[]};const blasted=ground.spawnTurret(300);ground.crater(300,32);
 assert.equal(blasted.dead,true,'a bomb crater can destroy an emplacement');
+// A turret needs its entire 20-unit base, not just its center, on solid ground.
+for(const side of [-1,1])for(const size of [22,32,40])for(const offset of [0,size/2+5,size/2+9.9,size/2+10.1]) {
+ const c=setup().check;c.quiet();const t=c.spawnTurret(300);
+ c.crater(300+side*offset,size);
+ const lostGround=offset<size/2+10;
+ assert.equal(!!t.dead,lostGround,'either edge of the turret base can be undermined');
+ assert.equal(c.state.obstacles.includes(t),!lostGround,'unsupported turret disappears immediately');
+ assert.equal(t.hp,lostGround?0:3,'lost footing destroys all armor; supported neighbors remain intact');
+ if(lostGround){const sparks=c.state.sparks.length;c.updateTurrets(1);assert.equal(c.state.turretShots.length,0,'destroyed turret cannot fire');assert.equal(c.state.sparks.length,sparks,'support destruction explodes only once');}
+}
+for(const fill of [0,.9,1]) {
+ const c=setup().check;c.quiet();c.scene={obstacles:[{kind:'pit',x:300,size:40,fill}]};
+ assert.equal(c.spawnTurret(300),null,'turrets are not placed on live crater objects, even partially filled ones');
+}
+const mergeSupport=setup().check;mergeSupport.quiet();const mergedTurret=mergeSupport.spawnTurret(323);
+mergeSupport.scene={obstacles:[mergedTurret,{kind:'pit',x:300,size:12}]};mergeSupport.updateTurrets(0);
+assert.ok(!mergedTurret.dead,'small nearby hole leaves the whole base supported');
+mergeSupport.crater(292,40);
+assert.ok(mergedTurret.dead&&!mergeSupport.state.obstacles.includes(mergedTurret),'enlarged existing crater destroys undermined base outside the new impact radius');
+const reopened=setup().check;reopened.quiet();const reopenedTurret=reopened.spawnTurret(323);
+reopened.scene={obstacles:[reopenedTurret,{kind:'pit',x:300,size:40,fill:1}]};reopened.updateTurrets(0);
+assert.ok(!reopenedTurret.dead,'fully restored ground supports existing emplacements');
+reopened.crater(292,12);
+assert.ok(reopenedTurret.dead,'reopening a filled crater destroys the newly unsupported turret');
+const authored=setup().check;authored.quiet();const authoredTurret=authored.spawnTurret(authored.state.w+35+212);
+authored.spawnGroundPattern(0);
+assert.ok(authoredTurret.dead&&!authored.state.obstacles.includes(authoredTurret),'authored pit cannot be added underneath a floating turret');
+const resizedGround=setup(),rc=resizedGround.check;rc.quiet();const resizedTurret=rc.spawnTurret(300);
+rc.crater(323,24);assert.ok(!resizedTurret.dead,'near-miss crater preserves full support');
+resizedGround.env.innerWidth=390;rc.resize();
+assert.ok(resizedTurret.dead,'viewport changes cannot leave a base hanging over a pit');
+console.log('Full turret footing: direct/edge/near-miss bombs, merged and reopened holes, authored pits, resize and one-time explosions passed.');
+
+// Keep turret silhouettes clear whether the rock or turret is created first.
+for(const side of [-1,1])for(const [size,chip,offset]of [[200,false,140],[8,true,25],[14,false,20]]) {
+ const c=setup().check;c.quiet();c.scene={obstacles:[{kind:'rock',x:300+side*offset,size,chip,hp:3}]};
+ assert.equal(c.spawnTurret(300),null,'turret placement respects the full drawn rock silhouette');
+ c.scene={obstacles:[{kind:'rock',x:300+side*220,size,chip,hp:3}]};
+ assert.ok(c.spawnTurret(300),'well-separated rocks do not prevent turrets');
+}
+console.log('Turret placement clearance passed for large rocks, chips and both sides.');
 console.log('Turret placement, tracking, aimed shots, three-hit armor, interception, physical impact, crater destruction and rebirth ceasefire passed.');
 for(const width of [390,1280]) for(const dt of [1/60,1/25]) {
  const c=setup(width,720).check;c.quiet();c.state.rovers[0].generation=1;const x=c.state.w*.3;

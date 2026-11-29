@@ -6,10 +6,10 @@
   <meta name="description" content="Hypermedia Arcade — a collection of browser artworks from Hypermedia Club.">
   <meta name="theme-color" content="#080808">
   <title>Hypermedia Arcade</title>
-  <link rel="preload" href="arcade/assets/Bungee-Regular.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="arcade.css?v=7ebfec1249f9">
-  <script src="../manifest.js?v=d364a6984594" defer></script>
-  <script src="arcade.js?v=7557f173d02a" defer></script>
+  <link rel="stylesheet" href="arcade.css?v=0f08cd10023a">
+  <script src="../manifest.js?v=ffa2bd8d5da3" defer></script>
+  <script src="arcade/city.js?v=90b07dc43e1e" defer></script>
+  <script src="arcade.js?v=ce2808e7ff32" defer></script>
   <script src="arcade/asteroids-attract.js?v=60552bf84f31" defer></script>
   <script src="arcade/snake-attract.js?v=a2d46b8de967" defer></script>
   <script src="arcade/warlords-attract.js?v=cc867be0d62b" defer></script>
@@ -26,52 +26,84 @@
   <script defer src="arcade/heap-attract.js?v=974928e2c23b"></script>
   <script defer src="arcade/frogs-attract.js?v=4ae7d196b3cb"></script>
   <script defer src="arcade/tetris-attract.js?v=25406b4b4acc"></script>
-  <script src="arcade/attract-player.js?v=d0f4ffc6d1f7" defer></script>
+  <script src="arcade/attract-player.js?v=8c0ae947ae92" defer></script>
 </head>
 <body class="arcade-page">
-  <a class="skip" href="#works">Skip to the artworks</a>
+  <a class="skip" href="#opening">Skip to the artworks</a>
   <div class="room">
     <nav class="issue-nav" aria-label="Project">
       <a class="issue-brand" href="../index.html">Hypermedia Club</a>
+      <span class="marquee-dock" aria-hidden="true"><svg class="dock-target" viewBox="0 0 424 100" aria-hidden="true"><use href="#arcade-lettering"/></svg></span>
       <a href="index.html" aria-current="page">Games</a>
       <a href="about.html">About</a>
       <button class="attract-pause nav-motion" data-short-label type="button" aria-label="Pause attract animations" aria-pressed="false" hidden>Pause</button>
     </nav>
     <main class="arcade-machine">
-      <svg class="machine-profile" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V16L16 0H984L1000 16V40"/></svg>
-      <section class="entrance" aria-labelledby="issue-title">
-        <div class="marquee-face"><h1 id="issue-title" class="arcade-wordmark" aria-label="Hypermedia Arcade">ARCADE</h1></div>
+      <div class="arcade-ripples" aria-hidden="true"></div>
+      <div class="entrance-runway">
+      <section class="entrance arcade-intro" aria-labelledby="issue-title">
+        <div class="marquee-face"><h1 id="issue-title" class="arcade-wordmark" aria-label="Hypermedia Arcade">
+          <svg class="marquee-art" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 424 100" aria-hidden="true" focusable="false">
+            <defs>
+              <!-- Custom sign lettering. Both sizes share the same closed contours. -->
+              <path vector-effect="non-scaling-stroke" pathLength="1" id="arcade-letter-a" d="M0 100 21 0H53L77 100H50L46 79H28L24 100ZM31 61H42L36 29Z"/>
+              <path vector-effect="non-scaling-stroke" pathLength="1" id="arcade-letter-r" d="M0 100V0H34Q57 0 57 21V43Q57 54 47 61L64 100H38L25 67H23V100ZM23 51H28Q34 51 34 45V23Q34 18 28 18H23Z"/>
+              <path vector-effect="non-scaling-stroke" pathLength="1" id="arcade-letter-c" d="M60 34H36V23Q36 18 30 18Q24 18 24 25V75Q24 82 30 82Q36 82 36 76V59H60V78Q60 100 38 100H22Q0 100 0 78V23Q0 0 22 0H38Q60 0 60 22Z"/>
+              <path vector-effect="non-scaling-stroke" pathLength="1" id="arcade-letter-d" d="M0 0H34Q61 0 61 23V76Q61 100 36 100H0ZM24 80H30Q37 80 37 73V26Q37 20 30 20H24Z"/>
+              <path vector-effect="non-scaling-stroke" pathLength="1" id="arcade-letter-e" d="M0 0H59V19H25V39H58V60H25V80H66V100H0Z"/>
+              <g id="cabinet-side-detail" fill="none">
+                <path d="M50 22h13 M50 25h13 M50 28h13 M50 31h13"/>
+                <circle cx="62" cy="9" r="1.1"/><circle cx="62" cy="167" r="1.1"/>
+              </g>
+            </defs>
+            <g class="marquee-depth" display="none" fill="none" stroke="var(--arcade-red)" stroke-linejoin="round" aria-hidden="true">
+              <use href="#arcade-lettering"/>
+              <use href="#arcade-lettering"/>
+              <use href="#arcade-lettering"/>
+              <use href="#arcade-lettering"/>
+              <use href="#arcade-lettering"/>
+            </g>
+            <g id="arcade-lettering" fill-rule="evenodd">
+              <use href="#arcade-letter-a"/>
+              <use href="#arcade-letter-r" x="81"/>
+              <use href="#arcade-letter-c" x="148"/>
+              <use href="#arcade-letter-a" x="211"/>
+              <use href="#arcade-letter-d" x="292"/>
+              <use href="#arcade-letter-e" x="358"/>
+            </g>
+          </svg>
+        </h1></div>
+        <div id="opening"></div>
       </section>
-      <svg class="marquee-return" viewBox="0 0 1000 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H1000L966 80H34Z"/><path class="return-joint" d="M12 0 42 70H958L988 0"/><path class="marquee-seam" d="M0 0H1000"/></svg>
-      <div class="bezel-top" aria-hidden="true"><svg viewBox="0 0 1000 24" preserveAspectRatio="none"><path d="M0 0H1000V24H0Z"/></svg></div>
+      </div>
+      <template id="floating-screen">
+        <div class="floating-screen">
+          <svg class="screen-frame" viewBox="0 0 600 420" aria-hidden="true" focusable="false">
+            <defs>
+              <path id="screen-glass-contour" vector-effect="non-scaling-stroke" d="M.096 .052Q.5 -.035 .904 .052Q.944 .06 .948 .133L.996 .90Q1 .982 .953 .99Q.5 1.002 .047 .99Q0 .982 .004 .90L.052 .133Q.056 .06 .096 .052Z"/>
+              <clipPath id="screen-glass-clip" clipPathUnits="objectBoundingBox"><use href="#screen-glass-contour"/></clipPath>
+            </defs>
+            <path class="screen-shell" d="M65 10Q44 10 41 32L7 382Q4 408 31 410H569Q596 408 593 382L559 32Q556 10 535 10Z"/>
+            <path class="screen-recess" d="M67 23Q300 14 533 23Q545 23 547 38L577 371Q579 388 559 388H41Q21 388 23 371L53 38Q55 23 67 23Z"/>
+            <path class="screen-lip" d="M57 56Q61 40 76 38Q300 17 524 38Q539 40 543 56M36 379Q300 385 564 379"/>
+            <svg class="screen-glass" x="64" y="34" width="472" height="354" viewBox="0 0 1 1" preserveAspectRatio="none">
+              <use href="#screen-glass-contour"/>
+            </svg>
+          </svg>
+        </div>
+      </template>
       <section id="works" class="collection" aria-label="Games">
+        <div class="monitor-top-edge" aria-hidden="true"></div>
         <div class="cabinets" id="cabinets"></div>
         <noscript><p>JavaScript is needed to load this collection. <a href="../index.html?theme=games&status=selected">Visit the Game collection.</a></p></noscript>
       </section>
-      <div class="bezel-bottom" aria-hidden="true"><svg viewBox="0 0 1000 24" preserveAspectRatio="none"><path d="M0 0H1000V24H0Z"/></svg></div>
       <footer class="machine-lower">
-        <svg class="coin-collector" viewBox="0 0 180 280" aria-hidden="true">
-          <path d="M10 4H170L176 10V270L170 276H10L4 270V10Z"/>
-          <path d="M14 14H166V132H14ZM14 144H166V264H14Z"/>
-          <path d="M24 28H78V116H24ZM102 28H156V116H102Z"/>
-          <path d="M46 38H56V68H46ZM124 38H134V68H124Z"/>
-          <path d="M34 82H68V96H34ZM112 82H146V96H112ZM34 104H68M112 104H146"/>
-          <circle cx="22" cy="22" r="2"/><circle cx="158" cy="22" r="2"/>
-          <circle cx="22" cy="124" r="2"/><circle cx="158" cy="124" r="2"/>
-          <path d="M8 158H20V176H8ZM8 232H20V250H8Z"/>
-          <circle cx="148" cy="202" r="7"/><path d="M148 199V205"/>
-          <path class="coin-seam" d="M24 154H156V254H24Z"/>
-        </svg>
         <nav class="machine-footer-nav" aria-label="Footer">
           <a href="../index.html">Hypermedia Club</a>
           <a href="#works">Games</a>
           <a href="about.html">About</a>
         </nav>
       </footer>
-      <svg class="machine-footing" viewBox="0 0 1000 64" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 0H1000V16L984 48H16L0 16Z"/>
-        <path class="footing-joint" d="M34 0V12H966V0M16 48V64H70V48M930 48V64H984V48"/>
-      </svg>
     </main>
   </div>
 </body>

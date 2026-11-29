@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="A finite crowd of frogs attempts to cross one pale traffic lane. The surviving count falls with every traffic death." />
+    <meta name="description" content="A finite crowd of frogs crosses one pale traffic lane in both directions. Top and bottom counts track frogs on each bank." />
     <link rel="icon" href="data:," />
     <title>Many Frogs · Hypermedia Club</title>
     <style>
@@ -18,24 +18,27 @@
         position: fixed; inset: 0; display: block;
         width: 100%; height: 100%; background: var(--void);
       }
-      #remaining-frogs {
-        position: fixed; top: 5.5%; right: max(20px, env(safe-area-inset-right));
-        transform: translateY(-50%); color: #575c55;
-        font: 500 clamp(24px, 3vw, 34px)/1 system-ui, sans-serif;
+      .bank-count {
+        position: fixed; left: 50%;
+        transform: translate(-50%, -50%); color: #575c55;
+        font: 600 clamp(40px, 8vh, 96px)/1 system-ui, sans-serif;
         font-variant-numeric: tabular-nums; pointer-events: none;
       }
+      #top-count { top: 5.5%; }
+      #bottom-count { top: 94.5%; }
     </style>
     <script defer src="https://bakalytics.com/bakalytics.js" data-property="8c7d566e-6125-40d6-8921-d634e1d7f0ea"></script>
   </head>
   <body>
-    <canvas id="game" role="img" aria-label="Half the frogs begin on each bank and attempt to cross a single broad lane in opposite directions. Cars try to dodge them. Successful frogs leave through the opposite side. The surviving count decreases only when a frog is hit."></canvas>
-    <output id="remaining-frogs" aria-label="Frogs remaining"></output>
+    <canvas id="game" role="img" aria-label="Half the frogs begin on each bank and attempt to cross a single broad lane in opposite directions. Cars try to dodge them. Surviving frogs pause, turn around, and cross again. Top and bottom counts show the frogs currently on each bank."></canvas>
+    <output id="top-count" class="bank-count" aria-label="Frogs on the top bank"></output>
+    <output id="bottom-count" class="bank-count" aria-label="Frogs on the bottom bank"></output>
     <script>
       (() => {
         'use strict';
 
-        // A close view of one lane. Frogs start on both banks and leave
-        // through the opposite bank after a successful single pass.
+        // A close view of one lane. Frogs start on both banks and
+        // pause on the opposite bank before making another attempt.
         const VIEW_ROWS = 5;
         const ROAD_FRACTION = 0.78;
         const TRAFFIC_PERIOD = 2.7;
@@ -52,7 +55,8 @@
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
         const canvas = document.querySelector('#game');
         const ctx = canvas.getContext('2d', { alpha: false });
-        const counter = document.querySelector('#remaining-frogs');
+        const topCounter = document.querySelector('#top-count');
+        const bottomCounter = document.querySelector('#bottom-count');
 
         // The ghost field stays pale. All color belongs to frogs and the
         // stationary death marks they leave behind.
@@ -111,7 +115,6 @@
         let streamSeed = 1;
         let totalDeaths = 0;
         let totalCrossings = 0;
-        let totalExited = 0;
         let frogs = [];
         let deathMarks = [];
         let nextFrogId = 0;
@@ -121,15 +124,22 @@
         const surfacePrints = new Map();
         let running = !document.hidden;
         let frame = 0;
+        let sound = null;
 
         resize();
         startRound();
         frame = requestAnimationFrame(loop);
 
         window.addEventListener('resize', resize, { passive: true });
+        window.addEventListener('pointerdown', unlockSound, { passive: true });
+        window.addEventListener('keydown', event => { if (!event.repeat) unlockSound(); });
         document.addEventListener('visibilitychange', () => {
           running = !document.hidden;
           lastTime = performance.now();
+          if (sound) {
+            if (running) sound.context.resume().catch(() => {});
+            else { sound.stopAll(); sound.context.suspend().catch(() => {}); }
+          }
           if (!running && frame) {
             cancelAnimationFrame(frame);
             frame = 0;
@@ -137,12 +147,171 @@
         });
 
 
+        // Synthesis keeps the sketch portable; no recordings or downloads.
+        function createSoundscape(context) {
+          const master = context.createGain();
+          master.gain.value = 0.38;
+          const compressor = context.createDynamicsCompressor();
+          compressor.threshold.value = -18;
+          compressor.knee.value = 12;
+          compressor.ratio.value = 5;
+          master.connect(compressor).connect(context.destination);
+          const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+          const samples = noise.getChannelData(0);
+          let seed = 19381;
+          for (let i = 0; i < samples.length; i++) {
+            seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+            samples[i] = seed / 2147483648;
+          }
+          const voices = new Set(), cars = new Map();
+          const played = { ribbit: 0, hop: 0, splat: 0, car: 0 };
+          let lastRibbit = -Infinity, lastHop = -Infinity;
+
+          function voice(kind, x, duration, level) {
+            if (voices.size >= 18) return null;
+            const now = context.currentTime;
+            const gain = context.createGain(), pan = context.createStereoPanner();
+            gain.gain.value = 0;
+            pan.pan.value = clamp(x / COLS * 2 - 1, -1, 1);
+            gain.connect(pan).connect(master);
+            const sources = [], ended = new Set();
+            let stopped = false;
+            const entry = { stop() {
+              if (stopped) return;
+              stopped = true;
+              sources.forEach(source => { try { source.stop(); } catch {} source.disconnect(); });
+              gain.disconnect(); pan.disconnect(); voices.delete(entry);
+            } };
+            voices.add(entry); played[kind]++;
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(level, now + 0.008);
+            gain.gain.linearRampToValueAtTime(level * 0.7, now + duration * 0.6);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            function source(node) {
+              sources.push(node); node.start(now); node.stop(now + duration + 0.02);
+              node.onended = () => { ended.add(node); if (ended.size === sources.length) entry.stop(); };
+              return node;
+            }
+            return { now, gain, source };
+          }
+
+          function ribbit(frog) {
+            const now = context.currentTime;
+            if (now - lastRibbit < 0.55) return;
+            const v = voice('ribbit', frog.x, 0.32, 0.32);
+            if (!v) return;
+            lastRibbit = now;
+            const oscillator = context.createOscillator(), filter = context.createBiquadFilter();
+            const pulse = context.createGain();
+            const pitch = 105 + hash(frog.id * 7919) * 65;
+            oscillator.type = 'sawtooth';
+            oscillator.frequency.setValueAtTime(pitch * 1.15, now);
+            oscillator.frequency.exponentialRampToValueAtTime(pitch * 0.78, now + 0.3);
+            filter.type = 'bandpass'; filter.Q.value = 2.5;
+            filter.frequency.setValueAtTime(1100, now);
+            filter.frequency.exponentialRampToValueAtTime(420, now + 0.3);
+            pulse.gain.setValueAtTime(0.01, now);
+            for (const [time, value] of [[0.025,1],[0.08,.15],[0.13,.9],[0.21,.12],[0.25,.5],[0.32,.01]]) {
+              pulse.gain.linearRampToValueAtTime(value, now + time);
+            }
+            oscillator.connect(filter).connect(pulse).connect(v.gain);
+            v.source(oscillator);
+          }
+
+          function hop(frog) {
+            const now = context.currentTime;
+            if (now - lastHop < 0.035) return;
+            const v = voice('hop', frog.x, 0.13, 0.13);
+            if (!v) return;
+            lastHop = now;
+            const oscillator = context.createOscillator();
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(290 + hash(frog.id * 137) * 100, now);
+            oscillator.frequency.exponentialRampToValueAtTime(640, now + 0.025);
+            oscillator.frequency.exponentialRampToValueAtTime(180, now + 0.13);
+            oscillator.connect(v.gain); v.source(oscillator);
+          }
+
+          function splat(frog) {
+            const v = voice('splat', frog.x, 0.2, 0.3);
+            if (!v) return;
+            const burst = context.createBufferSource(), filter = context.createBiquadFilter();
+            burst.buffer = noise; filter.type = 'lowpass'; filter.Q.value = 0.7;
+            filter.frequency.setValueAtTime(2400, v.now);
+            filter.frequency.exponentialRampToValueAtTime(180, v.now + 0.18);
+            burst.connect(filter).connect(v.gain); v.source(burst);
+            const thud = context.createOscillator(), thudGain = context.createGain();
+            thud.frequency.setValueAtTime(145, v.now);
+            thud.frequency.exponentialRampToValueAtTime(40, v.now + 0.16);
+            thudGain.gain.value = 0.7;
+            thud.connect(thudGain).connect(v.gain); v.source(thud);
+          }
+
+          function updateCars(vehicles) {
+            const visible = new Set(), now = context.currentTime;
+            for (const car of vehicles) {
+              if (car.x > COLS || car.x + car.length < 0) continue;
+              visible.add(car.id);
+              let entry = cars.get(car.id);
+              if (!entry) {
+                const source = context.createBufferSource(), filter = context.createBiquadFilter();
+                const engine = context.createOscillator(), engineGain = context.createGain();
+                const gain = context.createGain(), pan = context.createStereoPanner();
+                source.buffer = noise; source.loop = true;
+                filter.type = 'bandpass'; filter.Q.value = 0.55;
+                engine.type = 'triangle'; engineGain.gain.value = 0.3;
+                gain.gain.value = 0;
+                source.connect(filter).connect(gain);
+                engine.connect(engineGain).connect(gain);
+                gain.connect(pan).connect(master);
+                source.start(); engine.start();
+                entry = { source, engine, filter, engineGain, gain, pan, stop() {
+                  source.stop(); engine.stop();
+                  [source,engine,filter,engineGain,gain,pan].forEach(node => node.disconnect());
+                } };
+                cars.set(car.id, entry); played.car++;
+              }
+              const center = car.x + car.length / 2;
+              const progress = clamp(center / COLS, 0, 1);
+              const distance = Math.abs(center - COLS / 2) / ((COLS + car.length) / 2);
+              const swell = Math.cos(clamp(distance, 0, 1) * Math.PI / 2) ** 2;
+              entry.gain.gain.setTargetAtTime(0.14 * swell, now, 0.05);
+              entry.pan.pan.setTargetAtTime(clamp(progress * 2 - 1, -1, 1), now, 0.05);
+              entry.filter.frequency.setTargetAtTime(500 + car.speed * 140 + (1-progress) * 250, now, 0.08);
+              entry.engine.frequency.setTargetAtTime(40 + car.speed * 7 + (1-progress) * 9, now, 0.08);
+            }
+            for (const [id, entry] of cars) if (!visible.has(id)) { entry.stop(); cars.delete(id); }
+          }
+
+          function stopAll() {
+            for (const voice of [...voices]) voice.stop();
+            for (const car of cars.values()) car.stop();
+            cars.clear(); lastRibbit = lastHop = -Infinity;
+          }
+          return { context, ribbit, hop, splat, updateCars, stopAll,
+            stats: () => ({ enabled: true, running: context.state === 'running', voices: voices.size, cars: cars.size, played: { ...played } }) };
+        }
+
+        function unlockSound() {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContext) return;
+          try {
+            if (!sound) sound = createSoundscape(new AudioContext());
+            sound.context.resume().catch(() => {});
+          } catch {}
+        }
+
+        function playSound(kind, frog) {
+          if (sound?.context.state === 'running' && running) sound[kind](frog);
+        }
+
         function startRound() {
+          sound?.stopAll();
           frogs = [];
           deathMarks = [];
           elapsed = 0;
           nextFrogId = 0;
-          totalDeaths = totalCrossings = totalExited = 0;
+          totalDeaths = totalCrossings = 0;
           laneCache.clear();
           streamSeed = hashString(`many-frogs-round-${Math.floor(Date.now() / 1000)}`);
           initialFrogs = clamp(Math.ceil(COLS * 7 / 2) * 2, 24, 112);
@@ -150,23 +319,38 @@
             const id = nextFrogId++;
             const seed = streamSeed + id * 8191;
             const heading = index % 2 === 0 ? 1 : -1;
-            // Keep the upper bank's counter clear of the starting crowd.
-            const reserve = heading < 0 ? Math.min(COLS * 0.25, 72 / tile) : 0;
-            const x = 0.25 + mod(id * 0.61803398875 + hash(seed), 1) * (COLS - 0.5 - reserve);
+            // Leave a central gap on each bank for its count.
+            const counterSize = clamp(height * 0.08, 40, 96);
+            const reserve = Math.min((COLS - 0.5) * 0.6,
+              counterSize * String(initialFrogs).length * 0.65 / tile + 0.5);
+            let x = 0.25 + mod(id * 0.61803398875 + hash(seed), 1) * (COLS - 0.5 - reserve);
+            if (reserve && x > (COLS - reserve) / 2) x += reserve;
             const bankY = 0.925 + hash(seed + 43) * 0.045;
             const y = screenToWorldY(height * (heading > 0 ? bankY : 1 - bankY));
             const frog = createFrog(id, x, y, frogPigments[id % frogPigments.length], seed);
             frog.heading = heading;
             frog.facingAngle = heading > 0 ? 0 : Math.PI;
-            frog.nextMoveAt = 0.12 + hash(seed + 89) * 1.2;
+            frog.nextMoveAt = 0.7 + index * 1.8 + hash(seed + 89) * 0.45;
             frog.crossingU = clamp((x + (hash(seed + 41) - 0.5) * 1.2) / COLS, 0, 1);
             frogs.push(frog);
           }
-          updateCounter();
+          updateCounters();
         }
 
-        function updateCounter() {
-          counter.textContent = String(initialFrogs - totalDeaths);
+        function bankCounts() {
+          let top = 0, bottom = 0;
+          for (const frog of frogs) {
+            if (!frog.alive) continue;
+            if (frog.y >= fieldRows + 0.5) top++;
+            else if (frog.y <= fieldRows - 0.5) bottom++;
+          }
+          return { top, bottom };
+        }
+
+        function updateCounters() {
+          const counts = bankCounts();
+          if (topCounter.textContent !== String(counts.top)) topCounter.textContent = String(counts.top);
+          if (bottomCounter.textContent !== String(counts.bottom)) bottomCounter.textContent = String(counts.bottom);
         }
 
         function createFrog(id, x, y, pigment, seed) {
@@ -196,7 +380,11 @@
             crossings: 0,
             crossingU: x / COLS,
             crossed: false,
-            finished: false,
+            phase: 'waiting',
+            nextRibbitAt: 0.8 + hash(seed + 173) * 14,
+            turnAt: Infinity,
+            turnStartedAt: 0,
+            turnFrom: 0,
             nextMoveAt: elapsed + 0.12 + hash(seed + id * 613) * 0.08,
             boldness: hash(seed + id * 1709),
             patience: hash(seed + id * 2347),
@@ -245,12 +433,43 @@
               return;
             }
 
-            if (elapsed >= frog.nextMoveAt) chooseMove(frog);
+            if ((frog.phase === 'resting' || frog.phase === 'waiting') && elapsed >= frog.nextRibbitAt) {
+              playSound('ribbit', frog);
+              frog.nextRibbitAt = elapsed + 6 + brainRandom(frog, 239) * 12;
+            }
+            if (frog.phase === 'resting') {
+              if (elapsed >= frog.turnAt) {
+                frog.phase = 'turning';
+                frog.turnStartedAt = elapsed;
+                frog.turnFrom = frog.facingAngle;
+                frog.heading *= -1;
+              }
+              return;
+            }
+            if (frog.phase === 'turning') {
+              const progress = reducedMotion.matches ? 1 : clamp((elapsed - frog.turnStartedAt) / 0.4, 0, 1);
+              frog.facingAngle = frog.turnFrom + Math.PI * easeOutQuart(progress);
+              if (progress === 1) {
+                frog.facingAngle = frog.heading > 0 ? 0 : Math.PI;
+                frog.phase = 'waiting';
+                frog.nextMoveAt = elapsed + 1.5 + brainRandom(frog, 233) * 4;
+              }
+              return;
+            }
+            if (elapsed >= frog.nextMoveAt) {
+              if (frog.phase === 'waiting') {
+                frog.phase = 'crossing';
+                frog.crossed = false;
+              }
+              chooseMove(frog);
+            }
           });
 
+          if (sound?.context.state === 'running') sound.updateCars(laneObjectsAt(getLane(fieldRows), elapsed));
           updateDeathMarks();
 
           frogs = frogs.filter(frog => frog.alive);
+          updateCounters();
         }
 
 
@@ -289,7 +508,7 @@
             (frog.heading < 0 && y + dy < goalY)) ? clamp((goalY - y) / dy, 0, 1) : 1;
           return { x: clamp(x + dx * fraction, 0.25, COLS - 0.25),
             y: !move.dy ? y : fraction < 1 && move.dy === frog.heading ? goalY :
-              clamp(y + dy * fraction, frog.heading > 0 ? 0 : exitWorldY(-1), frog.heading > 0 ? exitWorldY() : ROWS - 1) };
+              clamp(y + dy * fraction, 0, ROWS - 1) };
         }
 
         function positionDanger(x, y, atTime, duration) {
@@ -309,7 +528,7 @@
             const arrival = elapsed + (choice.direction === 'wait' ? 0.11 : HOP_TIME);
             const { x, y } = movementTarget(frog, frog.x, frog.y, choice);
             if (x < 0.25 || x > COLS - 0.25) return;
-            if (y < (frog.heading > 0 ? 0 : exitWorldY(-1)) || y > (frog.heading > 0 ? exitWorldY() : ROWS - 1)) return;
+            if (y < 0 || y > ROWS - 1) return;
 
             const lane = getLane(Math.round(y));
             const dwell = lane.type === 'road' ? 0.15 : 0.05;
@@ -422,7 +641,7 @@
           const { x: targetX, y: targetY } = movementTarget(frog, state.x, state.y, move, depth + 1);
 
           if (targetX < 0.25 || targetX > COLS - 0.25) return null;
-          if (targetY < (frog.heading > 0 ? 0 : exitWorldY(-1)) || targetY > (frog.heading > 0 ? exitWorldY() : ROWS - 1)) return null;
+          if (targetY < 0 || targetY > ROWS - 1) return null;
 
           if (move.direction === 'wait') {
             if (positionDanger(state.x, state.y, state.atTime, duration) >= 100) return null;
@@ -504,6 +723,7 @@
           frog.toY = targetY;
           frog.facingAngle = Math.atan2((targetX - frog.x) * tile, worldToScreenY(frog.y) - worldToScreenY(targetY));
           frog.nextMoveAt = Infinity;
+          playSound('hop', frog);
 
           if (reducedMotion.matches) {
             const steps = Math.max(2, Math.ceil(HOP_TIME / 0.025));
@@ -542,7 +762,7 @@
             return;
           }
 
-          completeCrossing(frog);
+          if (completeCrossing(frog)) return;
 
           const urgency = lane.type === 'grass' ? 0.24 : 0.035;
           const variation = lane.type === 'grass' ? 0.3 : 0.045;
@@ -554,7 +774,7 @@
         }
 
         function destinationY(frog) {
-          return frog.crossed ? exitWorldY(frog.heading) : fieldRows + frog.heading * 0.85;
+          return fieldRows + frog.heading * 0.85;
         }
 
         function shoreApproachScore(frog, x, y, nextX, nextY) {
@@ -566,20 +786,18 @@
         }
 
         function completeCrossing(frog) {
-          if (!frog.alive) return;
-          if (!frog.crossed && frog.heading * (frog.y - (fieldRows + frog.heading * 0.85)) >= -1e-6) {
-            frog.crossed = true;
-            frog.crossings = 1;
-            totalCrossings++;
-            frog.crossingU = frog.x / COLS;
-          }
-          const beyondEdge = frog.heading > 0 ? worldToScreenY(frog.y) <= -tile * 0.6 :
-            worldToScreenY(frog.y) >= height + tile * 0.6;
-          if (frog.crossed && beyondEdge) {
-            frog.finished = true;
-            frog.alive = false;
-            totalExited++;
-          }
+          if (!frog.alive || frog.phase !== 'crossing' || frog.crossed) return false;
+          if (frog.heading * (frog.y - destinationY(frog)) < -1e-6) return false;
+          frog.crossed = true;
+          frog.crossings++;
+          totalCrossings++;
+          updateCounters();
+          frog.phase = 'resting';
+          frog.nextRibbitAt = elapsed + 0.15 + brainRandom(frog, 241) * 0.3;
+          frog.turnAt = elapsed + 0.6 + brainRandom(frog, 211) * 1.1;
+          frog.nextMoveAt = Infinity;
+          frog.crossingU = clamp((frog.x + (brainRandom(frog, 227) - 0.5) * 1.2) / COLS, 0, 1);
+          return true;
         }
 
         function killFrog(frog, kind) {
@@ -589,9 +807,10 @@
           frog.deathKind = kind;
           frog.deathPhase = frog.hop < 1 ? 'hop' : 'ground';
           addDeathMark(frog);
+          playSound('splat', frog);
 
           totalDeaths++;
-          updateCounter();
+          updateCounters();
         }
 
         function addDeathMark(frog) {
@@ -1000,30 +1219,35 @@
           const x=worldToScreenX(frog.x),y=worldToScreenY(frog.y);
           if(y < -tile || y > height+tile)return;
           const extension=!reducedMotion.matches && frog.hop<1 ? Math.sin(frog.hop*Math.PI) : 0;
-          const size=tile*frogBodyScale(frog), asymmetry=(hash(frog.id*117+33)-.5)*.12;
+          const size=tile*frogBodyScale(frog);
           ctx.save();ctx.translate(x,y);
           ctx.globalAlpha=.34;ctx.fillStyle=palette.shadow;
           ctx.beginPath();ctx.ellipse(size*.15,size*.18,size*.51,size*.38,0,0,TAU);ctx.fill();
           ctx.globalAlpha=1;
           ctx.rotate(frog.facingAngle);
           ctx.scale(size,size);
-          // Folded hind limbs open along the hop, the body stays on its surface.
-          ctx.strokeStyle=frog.color;ctx.lineWidth=.13;ctx.lineCap='butt';ctx.lineJoin='miter';
+          // Four continuous limbs, with one bend each. The feet stay behind
+          // the knees throughout a hop, avoiding doubled-back zigzags.
+          ctx.strokeStyle=frog.color;ctx.lineWidth=.12;ctx.lineCap='round';ctx.lineJoin='round';
           ctx.beginPath();
           for(const side of [-1,1]) {
-            const skew=side===1 ? asymmetry : 0;
-            ctx.moveTo(side*.18,.17);ctx.lineTo(side*(.5-extension*.12),.38+skew);
-            ctx.lineTo(side*(.34+extension*.1),-.03+extension*.87+skew);
-            ctx.lineTo(side*(.6-extension*.13),.24+extension*.7+skew);
-            ctx.moveTo(side*.2,-.26);ctx.lineTo(side*.39,-.12);ctx.lineTo(side*.51,-.39+extension*.14);
+            ctx.moveTo(side*.18,.17);
+            ctx.lineTo(side*(.48+extension*.03),.3+extension*.14);
+            ctx.lineTo(side*(.43-extension*.08),.53+extension*.5);
+          }
+          ctx.stroke();
+          ctx.lineWidth=.085;
+          ctx.beginPath();
+          for(const side of [-1,1]) {
+            ctx.moveTo(side*.2,-.26);
+            ctx.lineTo(side*.4,-.12+extension*.03);
+            ctx.lineTo(side*(.5-extension*.04),-.28+extension*.23);
           }
           ctx.stroke();
           printedShape([[-.18,.35],[-.29,.08],[-.25,-.35],[-.17,-.56],[.15,-.61],[.28,-.34],[.25,.09],[.13,.38]],frog.color);
           ctx.strokeStyle=frog.pigment.rim;ctx.lineWidth=.045;ctx.beginPath();ctx.moveTo(-.06,.22);ctx.lineTo(.015,-.37);ctx.moveTo(-.15,-.09);ctx.lineTo(-.18,-.3);ctx.moveTo(.13,-.14);ctx.lineTo(.17,-.35);ctx.stroke();
           ctx.fillStyle=frog.pigment.rim;ctx.fillRect(-.24,-.43,.065,.085);ctx.fillRect(.17,-.45,.06,.085);
-          ctx.strokeStyle=frog.color;ctx.lineWidth=.035;ctx.beginPath();
-          for(const side of [-1,1]) {const fx=side*(.6-extension*.13),fy=.24+extension*.7+(side===1?asymmetry:0);ctx.moveTo(fx,fy);ctx.lineTo(fx+side*.1,fy+.09);ctx.moveTo(fx,fy);ctx.lineTo(fx+side*.12,fy-.025);}
-          ctx.stroke();ctx.restore();
+          ctx.restore();
         }
 
         function resize() {
@@ -1051,11 +1275,11 @@
           frogs.forEach((frog) => {
             frog.x = clamp(frog.x * COLS / previousCols, 0.25, COLS - 0.25);
             frog.y = clamp(frog.y * (ROWS - 1) / (previousRows - 1),
-              frog.heading > 0 ? 0 : exitWorldY(-1), frog.heading > 0 ? exitWorldY() : ROWS - 1);
+              0, ROWS - 1);
             frog.fromX = frog.toX = frog.x;
             frog.fromY = frog.toY = frog.y;
             frog.hop = 1;
-            frog.nextMoveAt = Math.min(frog.nextMoveAt, elapsed + 0.12);
+            if (frog.phase === 'crossing') frog.nextMoveAt = Math.min(frog.nextMoveAt, elapsed + 0.12);
           });
           deathMarks.forEach(mark => {
             mark.x *= COLS / previousCols;
@@ -1086,10 +1310,6 @@
           return screenToWorldY(lerp(worldToScreenY(from), worldToScreenY(to), progress));
         }
 
-        function exitWorldY(heading = 1) {
-          return screenToWorldY(heading > 0 ? -tile * 0.65 : height + tile * 0.65);
-        }
-
         function brainRandom(frog, salt) {
           return hash(streamSeed + frog.id * 8191 + frog.decision * 131 + salt * 977);
         }
@@ -1117,19 +1337,18 @@
         window.__manyFrogs = {
           restart: startRound,
           getState: () => ({
+            audio: sound ? sound.stats() : { enabled: false },
             initialFrogs,
             remaining: initialFrogs - totalDeaths,
+            bankCounts: bankCounts(),
             totalDeaths,
             totalCrossings,
-            totalExited,
             live: frogs.filter((frog) => frog.alive).length,
             columns: COLS,
             rows: ROWS,
             fieldRows,
             roadRows,
             roadHeightFraction: ROAD_FRACTION,
-            exitY: exitWorldY(),
-            bottomExitY: exitWorldY(-1),
             vehicles: laneObjectsAt(getLane(fieldRows), elapsed).filter(car => car.x < COLS && car.x + car.length > 0).map(car => ({ id: car.id, x: car.x, length: car.length, height: car.height, speed: car.speed, offset: car.offset, angle: car.angle })),
             topFrogY: frogs.filter((frog) => frog.alive).reduce((top, frog) => Math.max(top, frog.y), -1),
             totalFrogs: nextFrogId,
@@ -1148,7 +1367,8 @@
               crossings: frog.crossings,
               bodyScale: frogBodyScale(frog),
               crossed: frog.crossed,
-              finished: frog.finished,
+              phase: frog.phase,
+              nextMoveAt: frog.nextMoveAt,
               crossingX: crossingX(frog),
               destinationY: destinationY(frog),
               facingAngle: frog.facingAngle,

@@ -24,24 +24,24 @@ function simulation(seed = 'competence', width = 1280, height = 720, reduced = f
     steerMarioBuddy, updateMarioBuddies, landingBounds, committedMarioRoute,
     updatePlatformStates, breakCloudPlatform, cloudLayerPositions, chooseMarioWalkIn, startMarioWalkIn,
     marioEntryCeiling, highestMario, marioIsOnStage, canPlacePlatform,
-    updateHero, updateCamera, updateBarrels, defeatMario, barrelHitsMario, sceneScreenY,
+    updateHero, updateCamera, updateBarrels, defeatMario, projectileHitsMario, sceneScreenY,
     disableBarrels() { nextBarrelAt = Infinity; barrelWarning = null; barrels = []; },
     disableSaws() { sawChance = 0; for (const p of platforms) p.saw = null; },
-    sawFleeDirection, sawHitsMario, attachSaw, sawCenter, hazardPlan, nearestHazard,
+    updateSaws, spikeCycle, sawFleeDirection, sawHitsMario, attachSaw, sawCenter, hazardPlan, nearestHazard,
     barrelBlocksLaunch, barrelSwerve, headBounce, predictBarrel, safeGroundVelocity,
     decoratePlatform, flameState, flameGeometry, flameHitsMario, updateFlames,
     beginWarp, updateWarps, planWarp, warpExitSafe, onKeyDown, onKeyUp, updateControls,
-    updateBearTraps, catchInBearTrap, drawBearTrap, drawClosedTrapJaws, trimWorld, resolveMarioShoves,
-    disableFeatures() { courseFeatures = false; for (const p of platforms) { p.flame = null; p.pipe = null; p.trap = null; } },
+    updateCannons, drawCannon, drawCannonballs, updateParticles,
+    disableFeatures() { courseFeatures = false; for (const p of platforms) { p.flame = null; p.pipe = null; p.cannon = null; } },
     get sawLedges() { return platforms.filter(p => p.saw).length; },
     advanceClock(seconds) { simTime += seconds; },
-    get state() { return { hero, buddies, platforms, simTime, bestHeight, barrels, barrelWarning, cameraY, particles }; },
+    get state() { return { hero, buddies, platforms, simTime, bestHeight, barrels, barrelWarning, cameraY, particles, cannonballs, flyingSpikes }; },
     get visible() { return [hero, ...buddies].filter(r => !r.dead && !r.entryPending && marioIsOnStage(r)).length; }
   }; })();`), sandbox);
   if (!hazards) { sandbox.sim.disableBarrels(); sandbox.sim.disableSaws(); sandbox.sim.disableFeatures(); }
   return sandbox.sim;
 }
-let seenFlames = 0, seenPipes = 0, seenWarps = 0, seenCaptures = 0;
+let seenFlames = 0, seenPipes = 0, seenWarps = 0, seenShots = 0;
 const platform = (id, x, y, w) => ({ id, x, y, w, type: 'ink', moving: false });
 {
   const sim = simulation();
@@ -251,10 +251,10 @@ function assertPlatformSpacing(platforms) {
   const sim = simulation('swept-hit');
   const runner = { id: 1, x: 220, y: 100, previousX: 220, previousY: 100 };
   const barrel = { x: 220, y: 70, previousX: 220, previousY: 200, vx: 100, radius: 17 };
-  assert.ok(sim.barrelHitsMario(barrel, runner), 'a fast falling barrel cannot tunnel through a Mario');
-  assert.equal(sim.barrelHitsMario(barrel, { ...runner, x: 280, previousX: 280 }), false, 'a near miss is safe');
-  assert.equal(sim.barrelHitsMario(barrel, { ...runner, entryPending: true }), false, 'waiting entrants cannot be killed offscreen');
-  assert.equal(sim.barrelHitsMario(barrel, { ...runner, dead: true }), false, 'one death cannot retrigger');
+  assert.ok(sim.projectileHitsMario(barrel, runner), 'a fast falling barrel cannot tunnel through a Mario');
+  assert.equal(sim.projectileHitsMario(barrel, { ...runner, x: 280, previousX: 280 }), false, 'a near miss is safe');
+  assert.equal(sim.projectileHitsMario(barrel, { ...runner, entryPending: true }), false, 'waiting entrants cannot be killed offscreen');
+  assert.equal(sim.projectileHitsMario(barrel, { ...runner, dead: true }), false, 'one death cannot retrigger');
 }
 {
   const sim = simulation('barrel-roll');
@@ -318,6 +318,42 @@ for (const reduced of [false, true]) {
     assert.equal(sim.state.particles.length, reduced ? 3 : 5, 'a barrel bursts only once');
     sim.render();
   }
+}
+
+for (const reduced of [false, true]) {
+  const sim = simulation('spike-volley', 390, 720, reduced);
+  const shelf = platform(101, 30, 400, 240);
+  sim.attachSpiny(shelf, () => 0.2);
+  sim.state.platforms.splice(0, sim.state.platforms.length, shelf);
+  sim.state.buddies.splice(0);
+  sim.state.hero.entryPending = true;
+  const dt = 1 / 30;
+  sim.advanceClock(shelf.saw.firstVolleyAt - 0.2);
+  sim.updateSaws(dt);
+  assert.ok(sim.spikeCycle(shelf).warning > 0 && sim.spikeCycle(shelf).growth === 1);
+  assert.equal(sim.state.flyingSpikes.length, 0, 'the loaded shell shakes before the volley');
+  sim.advanceClock(0.201);
+  sim.updateSaws(dt);
+  assert.equal(sim.state.flyingSpikes.length, 7, 'all seven sockets fire together');
+  assert.equal(new Set(sim.state.flyingSpikes.map(s => s.angle)).size, 7, 'each spike has its own trajectory');
+  assert.equal(sim.spikeCycle(shelf).growth, 0);
+  const [x] = sim.sawCenter(shelf);
+  assert.ok(!sim.sawHitsMario(shelf, {x, y: shelf.y}), 'the bare shell is safe');
+  sim.render();
+  const spike = sim.state.flyingSpikes[3];
+  Object.assign(sim.state.hero, {entryPending: false, x: spike.x, previousX: spike.x,
+    y: spike.y + 7, previousY: spike.y + 7});
+  for (let i = 0; i < 3; i++) { sim.advanceClock(dt); sim.updateSaws(dt); }
+  assert.ok(sim.state.hero.dead, 'a released spike hits a jumping runner');
+  assert.equal(sim.state.flyingSpikes.length, 6, 'only the spike that hit is spent');
+  for (let i = 0; i < 40; i++) { sim.advanceClock(dt); sim.updateSaws(dt); }
+  assert.equal(sim.state.flyingSpikes.length, 0, 'missed spikes expire');
+  assert.ok(sim.spikeCycle(shelf).growth > 0 && sim.spikeCycle(shelf).growth < 1, 'spikes regrow gradually');
+  sim.advanceClock(1);
+  assert.equal(sim.spikeCycle(shelf).growth, 1);
+  sim.advanceClock(shelf.saw.firstVolleyAt + shelf.saw.volleyPeriod + 0.001 - sim.state.simTime);
+  sim.updateSaws(dt);
+  assert.equal(sim.state.flyingSpikes.length, 7, 'the rearmed roller fires again');
 }
 
 // Losing a high leader eases toward the lower survivor without a one-frame snap.
@@ -428,6 +464,7 @@ slow.render();
 assert.ok(slow.state.bestHeight > 4000, '30 fps still climbs');
 const hazardResults = [];
 for (const width of [1280, 390]) {
+  let sawSpikeVolley = false;
   for (const seed of ['competence', 'summer', 'crowd']) {
     const sim = simulation(seed, width, 720, false, true);
     let deaths = 0, returns = 0;
@@ -438,11 +475,8 @@ for (const width of [1280, 390]) {
       seenPipes += sim.state.platforms.filter(p => p.pipe).length;
       const runners = [sim.state.hero, ...sim.state.buddies];
       seenWarps += runners.filter((r, i) => r.warp && !before[i]?.warp).length;
-      seenCaptures += runners.filter((r, i) => r.trapped && !before[i]?.trapped).length;
-      for (const r of runners.filter(r => r.trapped)) {
-        assert.ok(!r.dead, 'captures remain nonlethal during live play');
-        assert.ok(r.vx === 0 && r.vy === 0, 'captured runners stay tethered');
-      }
+      seenShots += sim.state.cannonballs.length;
+      if (sim.state.flyingSpikes.length) sawSpikeVolley = true;
       assert.ok(sim.state.barrels.length <= 3, 'barrel population remains bounded');
       for (const barrel of sim.state.barrels) assert.ok(Number.isFinite(barrel.x) && Number.isFinite(barrel.y));
       for (let i = 0; i < before.length; i++) {
@@ -466,8 +500,9 @@ for (const width of [1280, 390]) {
     assert.ok(sim.state.bestHeight > 2500, 'the climb continues with live hazards');
     hazardResults.push({ seed, width, deaths, returns, height: Math.round(sim.state.bestHeight) });
   }
+  assert.ok(sawSpikeVolley, `rollers fire during normal play at width ${width}`);
 }
-assert.ok(seenFlames && seenPipes && seenWarps && seenCaptures, 'live courses exercise flames, warps, and nonlethal traps');
+assert.ok(seenFlames && seenPipes && seenWarps && seenShots, 'live courses exercise flames, warps, and cannon fire');
 {
   const sim = simulation('saws');
   const ledge = { ...platform(101, 200, 400, 240), saw: null };
@@ -618,10 +653,19 @@ for (const dir of [-1, 1]) {
   const dodge = sim.hazardPlan(shelf, runner.x, runner);
   assert.ok(dodge && !dodge.hop && dodge.away === dir, 'retreat toward the clear end of a jet');
   sim.advanceClock(0.8);
-  assert.ok(sim.flameHitsMario(shelf, runner), 'the short burst has real collision');
-  assert.ok(!sim.flameHitsMario(shelf, { ...runner, y: 440 }), 'a jump fully above the jet clears it');
+  assert.ok(sim.flameHitsMario(shelf, runner), 'the burst catches a runner on the ledge');
+  assert.ok(sim.flameHitsMario(shelf, { ...runner, y: 440 }), 'the billowing flame reaches a low jumper');
+  assert.ok(!sim.flameHitsMario(shelf, { ...runner, y: 470 }), 'a jump fully above the jet clears it');
   sim.updateFlames();
-  assert.ok(runner.dead, 'flames use the ordinary knockout and return lifecycle');
+  assert.ok(runner.dead && runner.ashed && !sim.marioIsOnStage(runner), 'a burned runner vanishes immediately');
+  const ash = sim.state.particles.filter(p => p.kind === 'ash');
+  assert.ok(ash.length > 0 && ash.every(p => Math.abs(p.x - runner.x) < 10), 'ash starts at the runner');
+  sim.updateFlames();
+  assert.equal(sim.state.particles.filter(p => p.kind === 'ash').length, ash.length, 'one puff per hit');
+  sim.updateParticles(1);
+  assert.ok(!sim.state.particles.some(p => p.kind === 'ash'), 'the puff disperses');
+  sim.startMarioWalkIn(runner, shelf, 1);
+  assert.ok(!runner.ashed && !runner.dead && runner.entryPending, 'a burned runner can walk back in');
   sim.advanceClock(0.5);
   assert.ok(!sim.flameState(shelf).active && !sim.flameState(shelf).warning, 'the nozzle cools after a brief burst');
   sim.render();
@@ -662,72 +706,33 @@ for (const reduced of [false, true]) {
   }
 }
 
-// Traps capture feet, never kill, and keep both manual and automatic movement tethered.
-for (const reduced of [false, true]) {
-  const sim = simulation('chain-capture', 390, 844, reduced);
-  const shelf = platform(101, 30, 400, 260);
-  shelf.trap = { x: 160, anchorX: 114, length: 49, sprung: false, runnerId: null, caughtAt: 0 };
+for (const dir of [-1, 1]) {
+  const sim = simulation('cannon');
+  const shelf = platform(101, 100, 400, 260);
+  shelf.cannon = { x: dir > 0 ? 125 : 330, dir, phase: 0, period: 5 };
   sim.state.platforms.splice(0, sim.state.platforms.length, shelf);
   sim.state.buddies.splice(0);
   const runner = sim.state.hero;
-  Object.assign(runner, { x: 160, previousX: 160, y: 400, grounded: true, groundId: shelf.id });
-  sim.updateBearTraps();
-  assert.ok(runner.trapped && !runner.dead && shelf.trap.sprung, 'the jaws capture a living runner');
-  assert.equal(shelf.trap.runnerId, 0, 'the controllable runner can be caught too');
-  assert.equal(sim.highestMario(), null, 'a captive cannot pin the camera');
-  assert.equal(sim.marioEntryCeiling(), Infinity, 'captives do not block fresh arrivals');
-  const cameraBefore = sim.state.cameraY;
-  sim.updateCamera(1 / 30);
-  assert.ok(sim.state.cameraY > cameraBefore, 'an entirely trapped pack still scrolls forward');
-  sim.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
-  sim.onKeyDown({ key: ' ', preventDefault() {} });
-  for (let i = 0; i < 180; i++) {
-    sim.advanceClock(1 / 60);
-    sim.updateControls(1 / 60); sim.updateHero(1 / 60); sim.updateBearTraps();
-    assert.ok(Math.abs(runner.x - shelf.trap.anchorX) <= shelf.trap.length, 'the chain never stretches');
-    assert.equal(runner.y, shelf.y, 'jumping cannot free a captive');
-  }
-  sim.onKeyUp({ key: 'ArrowRight', preventDefault() {} });
-  sim.onKeyUp({ key: ' ', preventDefault() {} });
-  sim.defeatMario(runner, { x: runner.x, vx: 130 });
-  assert.ok(!runner.dead, 'a captive stays alive instead of becoming a knockout');
-  const barrel = { x: runner.x, y: runner.y + 20, previousX: runner.x, previousY: runner.y + 20, radius: 17 };
-  assert.ok(!sim.barrelHitsMario(barrel, runner), 'passing hazards cannot replace the capture with death');
+  Object.assign(runner, { x: shelf.cannon.x + dir * 90, y: 400, previousY: 400 });
+  runner.previousX = runner.x;
+  const dt = 1 / 30;
+  sim.advanceClock(5 - dt / 2);
+  sim.updateCannons(dt);
+  assert.equal(sim.state.cannonballs.length, 0, 'the burning fuse gives advance warning');
+  sim.advanceClock(dt);
+  sim.updateCannons(dt);
+  assert.equal(sim.state.cannonballs.length, 1, 'the cannon fires once');
   sim.render();
-  const free = { id: 1, x: 200, y: 4000, grounded: true, platformId: 102 };
-  const next = platform(102, -130, 4000, 410);
-  sim.state.platforms.push(next);
-  sim.state.buddies.push(free);
-  assert.equal(sim.highestMario(), free, 'the free runner leads the climb');
-  for (let i = 0; i < 180; i++) sim.updateCamera(1 / 60);
-  assert.ok(!sim.marioIsOnStage(runner, 150), 'the living captive is left below the frame');
-  sim.startMarioWalkIn(runner, next, 1);
-  assert.ok(!runner.trapped && !runner.dead && runner.entryPending, 'only an offscreen return clears capture');
-  assert.equal(shelf.trap.runnerId, null, 'reuse disconnects the old chain');
-  assert.ok(shelf.trap.sprung, 'a spent trap stays closed');
-  sim.trimWorld();
-  assert.ok(!sim.state.platforms.includes(shelf), 'the abandoned trap platform is reclaimed');
-}
-{
-  const sim = simulation('trap-sweep');
-  const shelf = platform(101, 100, 400, 240);
-  shelf.trap = { x: 200, anchorX: 154, length: 49, sprung: false, runnerId: null, caughtAt: 0 };
-  sim.state.platforms.splice(0, sim.state.platforms.length, shelf);
-  const jumper = { id: 1, x: 200, previousX: 200, y: 440, grounded: false, vy: 150 };
-  sim.state.buddies.splice(0, sim.state.buddies.length, jumper);
-  sim.updateBearTraps();
-  assert.ok(!jumper.trapped && !shelf.trap.sprung, 'jumping cleanly over a trap is safe');
-  Object.assign(jumper, { x: 230, previousX: 170, y: 400, grounded: true, platformId: shelf.id, vx: 162 });
-  sim.updateBearTraps();
-  assert.ok(jumper.trapped && !jumper.dead, 'a fast crossing cannot skip the pressure plate');
-  const trappedX = jumper.x;
-  sim.updateMarioBuddies(1 / 30);
-  assert.equal(jumper.x, trappedX, 'autopilot cannot walk out of a trap');
-  const late = { id: 2, x: 200, previousX: 200, y: 400, grounded: true, platformId: shelf.id };
-  sim.state.buddies.push(late);
-  sim.updateBearTraps();
-  assert.ok(!late.trapped, 'each trap captures only one runner');
-  sim.render();
+  assert.equal(Math.sign(sim.state.cannonballs[0].vx), dir, 'the ball travels out of the muzzle');
+  for (let i = 0; i < 18; i++) { sim.advanceClock(dt); sim.updateCannons(dt); }
+  assert.ok(runner.dead && !runner.ashed, 'a cannonball knocks down a runner');
+  assert.equal(sim.state.cannonballs.length, 0, 'the shot is spent on impact');
+  runner.entryPending = true;
+  sim.advanceClock(5 - 18 * dt);
+  sim.updateCannons(dt);
+  shelf.cannon = null;
+  for (let i = 0; i < 240; i++) { sim.updateCannons(dt); sim.advanceClock(dt); }
+  assert.equal(sim.state.cannonballs.length, 0, 'missed shots eventually clear the scene');
 }
 
 console.table(hazardResults);

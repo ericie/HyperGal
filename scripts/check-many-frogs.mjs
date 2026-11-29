@@ -13,7 +13,7 @@ function simulation(file = target, reduced = false) {
   let frameId = 0, surfaces = 0, clock = 0, textDraws = 0;
   const noop = () => {};
   const paints = [];
-  const counter = { textContent: '' };
+  const counters = { top: { textContent: '' }, bottom: { textContent: '' } };
   const context = new Proxy({globalAlpha: 1}, {
     get: (o, k) => o[k] ?? (k === 'fillText' ? () => textDraws++ : ['fill', 'fillRect', 'stroke', 'strokeRect'].includes(k)
       ? () => paints.push({kind: k, color: k.startsWith('stroke') ? o.strokeStyle : o.fillStyle, alpha: o.globalAlpha, width: o.lineWidth}) : noop),
@@ -25,7 +25,7 @@ function simulation(file = target, reduced = false) {
     Date: class extends Date { static now() { return 1000000; } },
     window: { innerWidth: 1126, innerHeight: 1056, devicePixelRatio: 1,
       matchMedia: () => ({ matches: reduced }), addEventListener: (name, fn) => events[name] = fn },
-    document: { querySelector: selector => selector === '#remaining-frogs' ? counter : canvas(), createElement: canvas, hidden: false,
+    document: { querySelector: selector => selector === '#top-count' ? counters.top : selector === '#bottom-count' ? counters.bottom : canvas(), createElement: canvas, hidden: false,
       addEventListener: (name, fn) => events[name] = fn },
     requestAnimationFrame: fn => { frames.set(++frameId, fn); return frameId; },
     cancelAnimationFrame: id => frames.delete(id)
@@ -33,14 +33,14 @@ function simulation(file = target, reduced = false) {
   vm.createContext(env);
   vm.runInContext(source.replace('window.__manyFrogs = {', `window.__test = {
     update, draw, getLane, laneObjectsAt, laneDanger, hitsVehicleAt, addDeathMark,
-    updateDeathMarks, completeCrossing, crossingX, destinationY, movementTarget, positionDanger, shoreApproachScore,
+    updateDeathMarks, updateCounters, completeCrossing, crossingX, destinationY, movementTarget, positionDanger, shoreApproachScore,
     worldToScreenY, screenToWorldY, hopY, steeringTarget, vehicleSteeringAt,
     get moves() { return moveOptions; },
     ageFrog, killFrog, beginHop, frogBodyScale, drawVehicle, drawDeathMarks,
     get frogs() { return frogs; }, get marks() { return deathMarks; },
-    get rows() { return ROWS; }, get cols() { return COLS; }
+    get elapsed() { return elapsed; }, get rows() { return ROWS; }, get cols() { return COLS; }
   }; window.__manyFrogs = {`), env);
-  return { env, events, frames, paints, counter, api: env.window.__manyFrogs, test: env.window.__test,
+  return { env, events, frames, paints, counters, get counterSum() { return Number(counters.top.textContent)+Number(counters.bottom.textContent); }, api: env.window.__manyFrogs, test: env.window.__test,
     get surfaces() { return surfaces; }, get textDraws() { return textDraws; },
     frame(dt = 1000 / 60) {
       clock += dt;
@@ -55,7 +55,7 @@ assert.equal(state0.rows, 5);
 assert.equal(state0.roadRows, 1, 'exactly one traffic lane is visible');
 assert.ok(Math.abs(state0.roadHeightFraction-0.78)<1e-12);
 assert.ok(state0.initialFrogs>=24,'the whole group is already present on load');
-assert.equal(state0.live,state0.initialFrogs);assert.equal(Number(sim.counter.textContent),state0.initialFrogs);
+assert.equal(state0.live,state0.initialFrogs);assert.equal(sim.counterSum,state0.initialFrogs);
 for(const heading of [1,-1]) {
   const group=state0.frogs.filter(frog=>frog.heading===heading);
   assert.equal(group.length,state0.initialFrogs/2,'each bank starts with exactly half the frogs');
@@ -99,7 +99,7 @@ assert.deepEqual(sim.test.laneObjectsAt(road,0).map(car=>({id:car.id,x:car.x,spe
   'forecast and render queries reproduce identical trajectories');
 const screenAtTop=sim.test.worldToScreenY(2.5),screenAtBottom=sim.test.worldToScreenY(1.5);
 assert.ok(Math.abs((screenAtBottom-screenAtTop)/1056-.78)<1e-12,'road occupies 78% of screen height');
-for(const y of [-.35,.5,1.5,1.8,2.5,3.5,state0.exitY]) {
+for(const y of [-.35,.5,1.5,1.8,2.5,3.5,4]) {
   assert.ok(Math.abs(sim.test.screenToWorldY(sim.test.worldToScreenY(y))-y)<1e-10);
 }
 const halfway=sim.test.hopY(1.2,2.1,.5);
@@ -129,41 +129,60 @@ assert.equal(JSON.stringify([...dodgeLane.steering]),steeringBefore,'forecast qu
 sim.test.draw();const surfaces=sim.surfaces;sim.test.draw();assert.equal(sim.surfaces,surfaces);
 assert.equal(sim.textDraws,0,'the canvas has no text overlays');
 
-// Success is recorded once, then the frog walks away without a return or death.
-const finish=simulation();
+// Arrivals stop, turn, wait, then permit another crossing without losing a frog.
+const finish=simulation();finish.test.frogs.forEach(frog=>frog.nextMoveAt=Infinity);
 for(const heading of [1,-1]) {
-  const winner=finish.test.frogs.find(frog=>frog.heading===heading);
-  winner.y=finish.test.destinationY(winner);
+  const winner=finish.test.frogs.find(frog=>frog.heading===heading&&frog.crossings===0);
+  winner.phase='crossing';winner.y=finish.test.destinationY(winner);
   finish.test.completeCrossing(winner);finish.test.completeCrossing(winner);
-  assert.equal(winner.crossings,1);assert.equal(winner.heading,heading);assert.equal(winner.crossed,true);
-  assert.equal(finish.test.marks.length,0,'success does not create a death mark');
-  winner.y=heading>0?finish.api.getState().exitY:finish.api.getState().bottomExitY;
-  finish.test.completeCrossing(winner);
-  assert.equal(winner.alive,false);assert.equal(winner.finished,true);
+  assert.equal(winner.crossings,1);assert.equal(winner.heading,heading);assert.equal(winner.phase,'resting');
+  const stoppedAt={x:winner.x,y:winner.y};
+  finish.test.update(.2);assert.equal(winner.phase,'resting');
+  while(winner.phase==='resting')finish.test.update(.05);
+  assert.equal(winner.phase,'turning');assert.equal(winner.heading,-heading);
+  finish.test.update(.41);assert.equal(winner.phase,'waiting');
+  assert.ok(winner.nextMoveAt-finish.test.elapsed>=1.5);
+  finish.test.update(.2);assert.equal(winner.x,stoppedAt.x);assert.equal(winner.y,stoppedAt.y);
+  winner.nextMoveAt=0;finish.test.update(.01);
+  assert.equal(winner.phase,'crossing');assert.equal(winner.crossed,false);
+  winner.hop=1;winner.y=finish.test.destinationY(winner);
+  finish.test.completeCrossing(winner);assert.equal(winner.crossings,2);
+  assert.equal(winner.alive,true);assert.equal(finish.test.marks.length,0);
+  winner.nextMoveAt=Infinity;winner.turnAt=Infinity;
 }
-assert.equal(finish.api.getState().totalCrossings,2);
-assert.equal(finish.api.getState().totalExited,2);assert.equal(finish.api.getState().totalDeaths,0);
+assert.equal(finish.api.getState().totalCrossings,4);assert.equal(finish.api.getState().totalDeaths,0);
+const stagger=simulation(), staggeredFrogs=[...stagger.test.frogs];
+for(let i=0;i<120;i++)stagger.test.update(1/60);
+const launched=staggeredFrogs.filter(frog=>frog.decision>0).length;
+assert.ok(launched>0&&launched<stagger.api.getState().initialFrogs/3,'the crowd starts gradually');
 
-// A fixed group starts together; only traffic deaths reduce the counter.
+// The group stays finite; deaths update the count of the occupied bank.
 const flow=simulation(), first=flow.test.frogs[0];first.nextMoveAt=Infinity;
 const initial=flow.api.getState().initialFrogs;
 for(let i=0;i<360;i++)flow.test.update(1/60);
 assert.equal(first.crossings,0);
 assert.equal(flow.api.getState().totalFrogs,initial,'no additional frogs arrive');
 assert.equal(new Set(flow.test.frogs.map(frog=>frog.id)).size,flow.test.frogs.length);
-const beforeHit=flow.api.getState().remaining;
-flow.test.killFrog(first,'traffic');assert.equal(Number(flow.counter.textContent),beforeHit-1);
-flow.test.killFrog(first,'traffic');assert.equal(Number(flow.counter.textContent),beforeHit-1,'a hit is counted once');
+const beforeHit=Number(flow.counters.bottom.textContent);
+flow.test.killFrog(first,'traffic');assert.equal(Number(flow.counters.bottom.textContent),beforeHit-1);
+flow.test.killFrog(first,'traffic');assert.equal(Number(flow.counters.bottom.textContent),beforeHit-1,'a hit is counted once');
 flow.api.eliminateAll();
 for(let i=0;i<90;i++)flow.test.update(1/60);
 assert.equal(flow.api.getState().live,0,'no frogs replenish after the group is gone');
 assert.equal(flow.api.getState().totalFrogs,initial);
-assert.equal(flow.api.getState().remaining,flow.api.getState().totalExited,'successful frogs remain counted');
+assert.equal(flow.api.getState().remaining,0,'only deaths remove frogs from the finite group');
 const empty=simulation();empty.api.eliminateAll();
-assert.equal(empty.counter.textContent,'0');empty.api.restart();
-assert.equal(Number(empty.counter.textContent),empty.api.getState().initialFrogs,'restart restores the group');
+assert.equal(empty.counterSum,0);empty.api.restart();
+assert.equal(empty.counterSum,empty.api.getState().initialFrogs,'restart restores the group');
 assert.equal(empty.api.getState().totalDeaths,0);
-assert.equal(Number(finish.counter.textContent),finish.api.getState().initialFrogs,'success and exit never reduce the counter');
+assert.equal(finish.counterSum,finish.api.getState().initialFrogs,'frogs on either bank remain counted while turning');
+
+// A crossing frog leaves its starting count, joins the opposite count, and is removed on death.
+const banks=simulation(), commuter=banks.test.frogs[0], half=banks.api.getState().initialFrogs/2;
+commuter.y=2;banks.test.updateCounters();
+assert.equal(Number(banks.counters.bottom.textContent),half-1);assert.equal(Number(banks.counters.top.textContent),half);
+commuter.y=2.85;banks.test.updateCounters();assert.equal(Number(banks.counters.top.textContent),half+1);
+banks.test.killFrog(commuter,'traffic');assert.equal(Number(banks.counters.top.textContent),half);
 
 // Frogs may occupy and traverse the same space without blocking each other.
 const crowd=simulation();
@@ -239,7 +258,7 @@ sim.frame();assert.equal(sim.frames.size,1);
 
 for(const reduced of [false,true]) {
   const run=simulation(target,reduced);
-  const startingGroup=[...run.test.frogs], originalHeadings=startingGroup.map(frog=>frog.heading);
+  const startingGroup=[...run.test.frogs];
   let swerves=0;
   for(let i=0;i<3600;i++) {
     run.test.update(1/60);
@@ -254,14 +273,14 @@ for(const reduced of [false,true]) {
   const state=run.api.getState();
   assert.equal(state.totalFrogs,state.initialFrogs,'the group remains finite');
   assert.equal(state.remaining,state.initialFrogs-state.totalDeaths);
-  assert.equal(Number(run.counter.textContent),state.remaining);
-  assert.equal(state.live+state.totalExited+state.totalDeaths,state.initialFrogs);
+  assert.equal(Number(run.counters.top.textContent),state.frogs.filter(frog=>frog.y>=2.5).length);
+  assert.equal(Number(run.counters.bottom.textContent),state.frogs.filter(frog=>frog.y<=1.5).length);
+  assert.ok(run.counterSum<=state.live,'frogs in transit are excluded from bank counts');
+  assert.equal(state.live+state.totalDeaths,state.initialFrogs);
   assert.ok(state.totalCrossings>0,'some attempts make it across');
-  assert.ok(state.totalExited>0,'successful frogs actually leave the view');
   assert.ok(state.totalDeaths>0,'traffic still catches some attempts');
-  assert.ok(startingGroup.every((frog,i)=>frog.heading===originalHeadings[i]&&frog.crossings<=1),'each frog keeps its crossing direction');
-  for(const heading of [1,-1])assert.ok(startingGroup.some(frog=>frog.heading===heading&&frog.finished),'frogs exit successfully in both directions');
-  assert.ok(state.frogs.every(frog=>Number.isFinite(frog.x)&&frog.y>=state.bottomExitY&&frog.y<=state.exitY));
+  assert.ok(startingGroup.some(frog=>frog.crossings>=2),'survivors cross again after turning around');
+  assert.ok(state.frogs.every(frog=>Number.isFinite(frog.x)&&frog.y>=0&&frog.y<=4));
   assert.ok(state.live<=state.initialFrogs);
   for(const [width,height] of [[390,844],[844,390],[1440,900]]) {
     run.env.window.innerWidth=width;run.env.window.innerHeight=height;run.events.resize();run.test.draw();
@@ -277,7 +296,7 @@ for(const reduced of [false,true]) {
 const history=simulation();
 for(let i=0;i<660;i++)history.test.addDeathMark(history.test.frogs[0],'traffic');
 history.test.update(1/60);assert.equal(history.test.marks.length,640);
-console.log(`Passed ${samples} collision/swept-window samples, ${crossingHops}-hop road crossing, 78% one-lane layout, per-car size/speed variation, following gaps, finite starting group and death-only counter, single-pass success and exit in both directions, traffic deaths, cardinal-only hops without drift, neutral cars, stationary X marks, retained death marks, hidden-tab pause, responsive resize, counter-only visible text, and normal/reduced-motion lifecycle.`);
+console.log(`Passed ${samples} collision/swept-window samples, ${crossingHops}-hop road crossing, 78% one-lane layout, per-car size/speed variation, following gaps, finite starting group and live bank counts, staggered starts, bank pauses, turns and repeated crossings, traffic deaths, cardinal-only hops without drift, neutral cars, stationary X marks, retained death marks, hidden-tab pause, responsive resize, counter-only visible text, and normal/reduced-motion lifecycle.`);
 
 if (process.argv.includes('--benchmark')) {
   const files = [target];

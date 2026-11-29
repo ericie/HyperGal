@@ -161,7 +161,7 @@
         overflow: hidden;
         background: #f0f0f0;
       }
-      /* W.I.P. badge: a white disc over the image so it reads on any art. */
+      /* A white disc keeps status badges legible over any thumbnail. */
       .badge {
         position: absolute;
         top: .6rem;
@@ -187,6 +187,7 @@
         height: 100%;
         object-fit: cover;
       }
+      .badge.rejected { font-size: 2rem; line-height: 1; pointer-events: auto; }
 
       .cap {
         margin-top: .6rem;
@@ -231,6 +232,7 @@
       }
 
       .work:hover .cap .t { text-decoration-thickness: 2px; }
+      .tag.rejected { border: 0; padding: 0; font-size: 1.2rem; line-height: 1; }
       .work:focus-visible { outline: none; }
       .work:focus-visible .thumb { outline: 3px solid var(--blue); outline-offset: 3px; }
       .work:focus-visible .cap .t { text-decoration-thickness: 2px; }
@@ -338,13 +340,14 @@
         let sort = DEFAULTS.sort;
         const sortDirections = { ...DEFAULT_DIRECTIONS };
 
-        // A piece carries "wip": true while it is in progress and
-        // "rejected": true once it is cut; rejection outranks both other
-        // states, so a cut piece never shows up under Selected or WIP.
+        function workStatus(p) {
+          if (p.rejected === true) return 'rejected';
+          return p.wip === false ? 'selected' : 'wip';
+        }
         const STATUSES = [
-          ['selected', 'Approved', p => p.wip === false && !p.rejected],
-          ['wip', 'WIP', p => p.wip !== false && !p.rejected],
-          ['rejected', 'Rejected', p => p.rejected === true],
+          ['selected', 'Approved', p => workStatus(p) === 'selected'],
+          ['wip', 'WIP', p => workStatus(p) === 'wip'],
+          ['rejected', 'Rejected', p => workStatus(p) === 'rejected'],
           ['all', 'All', () => true]
         ];
         const THEMES = [
@@ -481,7 +484,7 @@
           const a = link(p, 'work');
           const thumb = el('div', 'thumb');
           if (p.thumbnail) thumb.append(thumbImg(p));
-          if (p.wip) thumb.append(el('span', 'badge', 'W.I.P.'));
+          appendStatusBadge(thumb, p, 'badge');
           const cap = el('div', 'cap');
           cap.append(el('span', 't', title(p)));
           cap.append(dateMeta(p, false));
@@ -496,14 +499,27 @@
           return a;
         }
 
-        // The grid carries W.I.P. as a badge on the image; the list, which has
-        // no image, keeps it as an inline tag on the date line.
+        const statusBadges = {
+          wip: { mark: 'W.I.P.', label: 'Work in progress' },
+          rejected: { mark: '☹︎', label: 'Rejected' }
+        };
+
+        function appendStatusBadge(parent, p, cls) {
+          const status = workStatus(p);
+          const badge = statusBadges[status];
+          if (!badge) return;
+          const mark = el('span', cls + ' ' + status, badge.mark);
+          mark.title = badge.label;
+          mark.setAttribute('aria-hidden', 'true');
+          parent.append(mark);
+        }
+
         function dateMeta(p, inlineTag) {
           const dates = el('span', 'dates');
           dates.append(dateItem('Published', p.date || (p.year ? String(p.year) : '')));
           const updated = updatedSince(p);
           if (updated) dates.append(dateItem('Updated', updated));
-          if (p.wip && inlineTag) dates.append(el('span', 'tag', 'W.I.P.'));
+          if (inlineTag) appendStatusBadge(dates, p, 'tag');
           return dates;
         }
 
@@ -520,10 +536,11 @@
           const a = document.createElement('a');
           a.className = cls;
           a.href = `./pieces/${p.slug}/index.html?v=${loadVersion}`;
+          const badge = statusBadges[workStatus(p)];
           a.setAttribute('aria-label',
             `${title(p)}${p.date ? ', published ' + fmtDate(p.date) : ''}` +
             `${updatedSince(p) ? ', updated ' + fmtDate(updatedSince(p)) : ''}` +
-            `${p.wip ? ', work in progress' : ''}`);
+            `${badge ? ', ' + badge.label.toLowerCase() : ''}`);
           return a;
         }
 

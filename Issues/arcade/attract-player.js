@@ -33,7 +33,8 @@
   }
   const visibility=new IntersectionObserver(entries=>{
     for(const entry of entries){
-      const s=states.find(s=>s.link===entry.target);s.visible=entry.isIntersecting;
+      const link=entry.target.closest('[data-attract]');
+      const s=states.find(s=>s.link===link);s.visible=entry.isIntersecting;
       if(s.visible)render(s);
       else{s.canvas.width=1;s.canvas.height=1;s.size='';s.link.classList.remove('attract-ready');}
     }
@@ -44,7 +45,7 @@
   });
   for(const s of states){
     if(s.art.ready?.then)s.art.ready.then(()=>{render(s);schedule();});
-    visibility.observe(s.link);resize.observe(s.canvas);
+    visibility.observe(s.canvas.parentElement);resize.observe(s.canvas);
     s.link.addEventListener('focus',()=>{s.focused=true;render(s);schedule();});
     s.link.addEventListener('blur',()=>{s.focused=false;render(s);schedule();});
   }
