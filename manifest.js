@@ -792,7 +792,7 @@ window.HMC_MANIFEST = {
       "category": "generative",
       "type": "generative",
       "thumbnail": "thumbnail.png",
-      "description": "Two saturated colors cycle through a 90-second hue circuit, starting with hot magenta and acid green. Bodies gather, reach and pinch over fixed stripes; openings detach and familiar silhouettes appear briefly. Every boundary reverses the colors. Click, Space or Enter pauses. S saves a frame.",
+      "description": "Fjord blue on warm linen slowly shifts to sage on pale mist and back over 90 seconds. Bodies gather, reach and pinch over fixed stripes; openings detach and familiar silhouettes appear briefly. Every boundary reverses the colors. Click, Space or Enter pauses. S saves a frame.",
       "updated": "2026-11-15"
     },
     {
@@ -806,6 +806,17 @@ window.HMC_MANIFEST = {
       "rejected": true,
       "thumbnail": "thumbnail.png",
       "description": "A drifting cloud rains showers of tiny tetrominoes. Pieces turn and steer into the growing pile. Click or press Space to pause. R restarts."
+    },
+    {
+      "slug": "064-silvering",
+      "wip": true,
+      "title": "Silvering",
+      "year": 2026,
+      "date": "2026-12-03",
+      "category": "generative",
+      "type": "generative",
+      "thumbnail": "thumbnail.jpg",
+      "description": "Broad waves of turquoise, coral, violet and gold cross a seamless mirror room. The camera circles through clusters of floating glass spheres and the open space between them."
     }
   ]
 };

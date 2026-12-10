@@ -1,14 +1,13 @@
 # Counterform
 
 Mode: Experience. Preserve the shop-window reference's stripe field and organic
-color reversal. The user requested a color clash, replacing the original
-purple/cream palette with hot magenta and acid green. The composition remains WIP.
+color reversal. The composition remains WIP.
 
 ## Visual direction
 
-Two flat inks begin at hot magenta `#f000b8` and acid green `#baff00`, then cycle
-smoothly through a 90-second hue circuit. Full saturation and a constant hue
-separation preserve the color clash without muddy crossfades. Stationary vertical bands,
+Fjord blue `#63818a` on warm linen `#e5dfd0` shifts to sage `#708373` on
+pale mist `#d9e1df` and back over 90 seconds. Both inks ease together, keeping
+a steady light–dark separation through the reversals. Stationary vertical bands,
 smooth contours, edge crops, no visible typography or controls. Every body and
 opening reverses the stripes; intersections reverse them again by parity.
 
@@ -58,16 +57,6 @@ viewports and 400 seconds, encounter deformation and recovery, escaping openings
 continuous renewal, scale/density variation, all three fleeting silhouettes and
 the pause/resize/visibility/reduced-motion/save lifecycle.
 
-Local Chrome checks cover desktop, mobile, landscape and a small viewport,
-including the WIP gallery card, thumbnail decoding, navigation to the unmodified
-sketch, keyboard/click controls and PNG export. No visible text, page errors or
-external sketch requests were observed. Rendered evidence lives in the ignored
-`.impeccable/review/counterform-encounters/` folder. The refreshed thumbnail is the
-actual 14-second 768 × 768 canvas frame with its origin embedded in PNG metadata.
-
-The color-cycling pass additionally checks palette bounds, saturation, separation,
-step smoothness and the loop seam over two complete circuits. Chrome pixel checks
-at multiple times verify the current pair, pause/reduced-motion stillness,
-resume/resize and exact exported PNGs on desktop and mobile. Color-cycle evidence
-lives in `.impeccable/review/counterform-cycling/`; the thumbnail now depicts the
-cycling palette at 14 seconds. The unmodified page is verified on port 8000.
+The palette check samples two complete cycles for muted colors, separation
+between paper and ink, smooth steps and a continuous loop. The gallery thumbnail
+shows the 14-second frame at 768 × 768.

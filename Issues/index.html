@@ -6,10 +6,10 @@
   <meta name="description" content="Hypermedia Arcade — a collection of browser artworks from Hypermedia Club.">
   <meta name="theme-color" content="#080808">
   <title>Hypermedia Arcade</title>
-  <link rel="stylesheet" href="arcade.css?v=0f08cd10023a">
-  <script src="../manifest.js?v=ffa2bd8d5da3" defer></script>
+  <link rel="stylesheet" href="arcade.css?v=f9582cc490f3">
+  <script src="../manifest.js?v=8f60836411b1" defer></script>
   <script src="arcade/city.js?v=90b07dc43e1e" defer></script>
-  <script src="arcade.js?v=ce2808e7ff32" defer></script>
+  <script src="arcade.js?v=6b82fc3f73d9" defer></script>
   <script src="arcade/asteroids-attract.js?v=60552bf84f31" defer></script>
   <script src="arcade/snake-attract.js?v=a2d46b8de967" defer></script>
   <script src="arcade/warlords-attract.js?v=cc867be0d62b" defer></script>
@@ -39,7 +39,6 @@
       <button class="attract-pause nav-motion" data-short-label type="button" aria-label="Pause attract animations" aria-pressed="false" hidden>Pause</button>
     </nav>
     <main class="arcade-machine">
-      <div class="arcade-ripples" aria-hidden="true"></div>
       <div class="entrance-runway">
       <section class="entrance arcade-intro" aria-labelledby="issue-title">
         <div class="marquee-face"><h1 id="issue-title" class="arcade-wordmark" aria-label="Hypermedia Arcade">
@@ -96,6 +95,15 @@
         <div class="monitor-top-edge" aria-hidden="true"></div>
         <div class="cabinets" id="cabinets"></div>
         <noscript><p>JavaScript is needed to load this collection. <a href="../index.html?theme=games&status=selected">Visit the Game collection.</a></p></noscript>
+      </section>
+      <section id="arcade-index" class="arcade-directory" aria-labelledby="directory-root" hidden>
+        <div class="directory-tree">
+          <h2 id="directory-root">
+            <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 2h9l3 3h10v3H2v9H0zm4 8h20l-3 8H2z"/></svg>
+            Hypermedia Club Arcade
+          </h2>
+          <ol class="directory-files" role="list"></ol>
+        </div>
       </section>
       <footer class="machine-lower">
         <nav class="machine-footer-nav" aria-label="Footer">
