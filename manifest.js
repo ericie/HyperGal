@@ -440,8 +440,8 @@ window.HMC_MANIFEST = {
       "type": "interactive",
       "rating": 30,
       "thumbnail": "thumbnail.png",
-      "description": "A conveyor feeds ten geometric letters into a small Rube Goldberg machine where impacts tip a teeter-totter, walkers topple dominoes, and spinners trade momentum.",
-      "updated": "2026-09-11"
+      "description": "Bare letters fall into HYPERMEDIA, sprout legs, and run through a maze of spinning balances. Three woodchippers along the bottom recycle them overhead.",
+      "updated": "2026-12-11"
     },
     {
       "slug": "036-hypermedia-title-02",
