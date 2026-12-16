@@ -817,6 +817,18 @@ window.HMC_MANIFEST = {
       "type": "generative",
       "thumbnail": "thumbnail.jpg",
       "description": "Broad waves of turquoise, coral, violet and gold cross a seamless mirror room. The camera circles through clusters of floating glass spheres and the open space between them."
+    },
+    {
+      "slug": "065-crackle",
+      "wip": true,
+      "title": "Crackle",
+      "year": 2026,
+      "date": "2026-12-10",
+      "category": "generative",
+      "type": "generative",
+      "thumbnail": "thumbnail.jpg",
+      "description": "Nested Voronoi cells fracture an ivory surface. Fine seams grow from older cracks as the view turns inward.",
+      "updated": "2026-12-16"
     }
   ]
 };
