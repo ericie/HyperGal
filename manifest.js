@@ -826,6 +826,7 @@ window.HMC_MANIFEST = {
       "date": "2026-12-10",
       "category": "generative",
       "type": "generative",
+      "rejected": true,
       "thumbnail": "thumbnail.jpg",
       "description": "Nested Voronoi cells fracture an ivory surface. Fine seams grow from older cracks as the view turns inward.",
       "updated": "2026-12-16"
