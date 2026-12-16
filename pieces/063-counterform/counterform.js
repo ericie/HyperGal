@@ -193,20 +193,16 @@
     return poses;
   }
 
-  function hueColor(hue, peak) {
-    const sector = ((hue % 360 + 360) % 360) / 60;
-    const x = peak * (1 - Math.abs(sector % 2 - 1));
-    const channels = [[peak, x, 0], [x, peak, 0], [0, peak, x],
-      [0, x, peak], [x, 0, peak], [peak, 0, x]][Math.floor(sector)];
-    return `rgb(${channels.map(Math.round).join(', ')})`;
-  }
+  const linen = [229, 223, 208], mist = [217, 225, 223];
+  const fjord = [99, 129, 138], sage = [112, 131, 115];
 
   function paletteAt(t) {
-    // A continuous 90-second hue circuit. Keep both inks fully saturated and
-    // separated in hue instead of crossfading through dull intermediate colors.
-    const turn = t * 4;
-    return {paper: hueColor(120 - 60 * 186 / 255 + turn, 255),
-      ink: hueColor(360 - 60 * 184 / 240 + turn, 240)};
+    const drift = (1 - Math.cos(tau * t / 90)) / 2;
+    const tint = (from, to) => {
+      const channels = from.map((value, i) => Math.round(mix(value, to[i], drift)));
+      return `rgb(${channels.join(', ')})`;
+    };
+    return {paper: tint(linen, mist), ink: tint(fjord, sage)};
   }
 
   function stripes(target, inverted, {paper, ink}) {

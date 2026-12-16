@@ -1,9 +1,8 @@
 # Counterform
 
 An animated two-color study inspired by a shop window: regular stripes meet soft,
-circulating contours. The two inks start as hot magenta and acid green, then move
-continuously through a 90-second hue circuit. Both remain fully saturated and
-separated in hue; reversal uses the same pair of colors everywhere in each frame.
+circulating contours. Fjord blue on warm linen eases into sage on pale mist
+and back over 90 seconds. Each frame uses the same two inks throughout.
 Eight bodies span almost an eightfold
 range in radius, from a large cropped ring to small passing forms. A 127-second
 gather-and-disperse cycle alternates dense encounters with quieter stripe fields.

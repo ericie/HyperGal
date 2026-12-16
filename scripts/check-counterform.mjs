@@ -79,20 +79,22 @@ for (const [width, height] of [[1440, 1000], [390, 844], [844, 390], [320, 1800]
 const sim = simulation(1440, 1000);
 const channels = color => color.match(/\d+/g).map(Number);
 const initialPalette = sim.sketch.paletteAt(0);
-assert.equal(initialPalette.paper, 'rgb(186, 255, 0)');
-assert.equal(initialPalette.ink, 'rgb(240, 0, 184)');
+assert.equal(initialPalette.paper, 'rgb(229, 223, 208)');
+assert.equal(initialPalette.ink, 'rgb(99, 129, 138)');
+assert.equal(sim.sketch.paletteAt(45).paper, 'rgb(217, 225, 223)');
+assert.equal(sim.sketch.paletteAt(45).ink, 'rgb(112, 131, 115)');
 let previous = null;
 for (let t = 0; t <= 180; t += .1) {
   const palette = sim.sketch.paletteAt(t);
   const inks = [channels(palette.paper), channels(palette.ink)];
   for (const color of inks) {
     assert.ok(color.every(n => Number.isFinite(n) && n >= 0 && n <= 255));
-    assert.equal(Math.min(...color), 0, 'the hue circuit stays fully saturated');
+    assert.ok(Math.max(...color) - Math.min(...color) <= 40, 'both inks stay muted');
   }
-  assert.ok(Math.hypot(...inks[0].map((v, i) => v - inks[1][i])) > 200,
+  assert.ok(inks[0].every((v, i) => v - inks[1][i] >= 70),
     'the two inks stay distinct throughout the circuit');
   if (previous) assert.ok(inks.every((color, i) => color.every((v, j) => Math.abs(v - previous[i][j]) <= 2)),
-    'palette changes remain smooth, including across hue-sector and cycle boundaries');
+    'palette changes remain smooth, including across the turnaround and loop seam');
   previous = inks;
 }
 assert.equal(sim.sketch.paletteAt(90).paper, initialPalette.paper, 'the palette loops seamlessly');
@@ -140,4 +142,4 @@ sim.key('KeyS'); assert.equal(sim.downloads, 1, 'PNG export remains available wh
 sim.events.click(); assert.equal(sim.frames.size, 1, 'explicit click can resume a reduced-motion still');
 const meta = JSON.parse(fs.readFileSync(new URL('../pieces/063-counterform/meta.json', import.meta.url)));
 assert.equal(meta.wip, true);
-console.log(`Passed: ${coordinates.toLocaleString()} finite coordinates across 5 viewports and 400 seconds; smooth saturated palette cycles, contact deformation, recovery, detached openings, renewal continuity, scale/density changes, fleeting silhouettes, pause/resume, resize, hidden tabs, reduced motion, save and WIP.`);
+console.log(`Passed: ${coordinates.toLocaleString()} finite coordinates across 5 viewports and 400 seconds; smooth muted palette cycles, contact deformation, recovery, detached openings, renewal continuity, scale/density changes, fleeting silhouettes, pause/resume, resize, hidden tabs, reduced motion, save and WIP.`);

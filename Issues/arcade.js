@@ -11,23 +11,16 @@
   const dock = nav.querySelector('.dock-target');
   const clamp = n => Math.max(0,Math.min(1,n));
   const ease = n => n*n*(3-2*n);
-  function screenPosition(age,lane,offstage) {
-    const distance = Math.abs(age);
-    const travel = lane*clamp((distance-.5)*2);
-    const wrap = (offstage-lane)*ease(clamp((distance-1)*2));
-    return -Math.sign(age)*(travel+wrap);
-  }
   const films = {'008-vectrex-asteroids':'asteroids','007-hydra':'snake','005-only-invaders':'warlords','009-mutual-command':'command','003-unbreakable':'unbreakable','059-moon-orchard':'landgrab','016-up-mario':'onward','006-only-centipede':'centipede','012-happiness-hunter':'happiness','013-paddle':'paddle','014-to-big-for-this-world':'pacman','025-cloudcutter':'cloudcutter','026-top-of-the-heap':'heap','038-many-frogs':'frogs','058-micro-tetris':'tetris'};
   const layouts = [
     {kind:'entry',slugs:['008-vectrex-asteroids','059-moon-orchard','014-to-big-for-this-world']},
-    {kind:'feature',slugs:['005-only-invaders']},
-    {kind:'carousel',id:'side-scroll',slugs:['038-many-frogs','003-unbreakable','009-mutual-command']},
+    {kind:'carousel',id:'side-scroll',slugs:['038-many-frogs','003-unbreakable','009-mutual-command','005-only-invaders']},
     {kind:'city',id:'counterflow',slugs:['016-up-mario','013-paddle','058-micro-tetris','006-only-centipede','025-cloudcutter','026-top-of-the-heap','012-happiness-hunter','007-hydra']}
   ];
   const ratios = {'016-up-mario':'3/4','058-micro-tetris':'3/2','059-moon-orchard':'16/9'};
   const bySlug = new Map(pieces.map(piece => [piece.slug,piece]));
   const zones = [];
-  const sectionNames = {entry:'Arcade cabinets',feature:'Featured game',carousel:'Game carousel',city:'Arcade city'};
+  const sectionNames = {entry:'Arcade cabinets',carousel:'TV game selector',city:'Arcade city'};
   let imageIndex = 0;
   function makeWork(piece) {
     const item = document.createElement('li');
@@ -142,98 +135,101 @@
       vents.setAttribute('transform',`matrix(${-sin} ${-pitch*cos} 0 1 ${origin[0]} ${origin[1]})`);
     };
   }
-  // Row order in game-jackets.webp. Each cell is a 256 × 352 printed cover.
-  const jacketFilms = [
-    'asteroids','centipede','cloudcutter','command','frogs',
-    'happiness','heap','landgrab','onward','pacman',
-    'paddle','snake','tetris','unbreakable','warlords'
-  ];
-  function setJacket(element,film) {
-    const cell = jacketFilms.indexOf(film);
-    element.style.setProperty('--jacket-x',(cell%5)*25+'%');
-    element.style.setProperty('--jacket-y',Math.floor(cell/5)*50+'%');
+  function selectTVGame(zone,index) {
+    const focusedScreen = zone.items.some(item => item.contains(document.activeElement));
+    zone.selected = index;
+    zone.items.forEach((item,i) => {
+      item.hidden = i !== index;
+      zone.buttons[i].setAttribute('aria-pressed',String(i === index));
+    });
+    if (focusedScreen) zone.items[index].querySelector('a').focus({preventScroll:true});
   }
 
-  // Project a jacket onto a wall. The far edge is beside the tube, and each
-  // successive column toward the viewer grows from the same vanishing point.
-  function jacketMatrix(zone,side,column,row,offset = 0) {
-    const columns = zone.columns;
-    const edge = zone.frameWidth * .48;
-    const run = zone.stageWidth * .54 - edge;
-    const height = zone.frameWidth * .7;
-    const start = (column + (side < 0 ? .98 : .02))/columns;
-    const step = side*.96/(columns*160);
-    const depth = .56;
-    const w = 1-depth*start, dw = -depth*step;
-    const rise = height*.43;
-    const span = run*(1-depth);
-    const x = side*(edge*w + span*start) + offset*w;
-    const dx = side*(edge*dw + span*step) + offset*dw;
-    const y = rise*w + height*(row*.39-.86);
-    return `matrix3d(${dx},${rise*dw},0,${dw},0,${height*.38/220},0,0,0,0,1,0,${x},${y},0,${w})`;
-  }
-
-  function buildJacketWalls(zone,screen) {
-    const wall = document.createElement('div');
-    wall.className = 'jacket-wall';
-    const library = pieces.filter(piece => jacketFilms.includes(films[piece.slug]) && !zone.items.some(item => item.dataset.slug === piece.slug));
-    zone.jackets = [];
-    if (!library.length) return;
-    for (const side of [-1,1]) {
-      for (let row=0;row<2;row++) {
-        for (let column=0;column<4;column++) {
-          if (!column && !row) continue; // Reserved for the traveling game.
-          const piece = library[((side < 0 ? 0 : 7) + row*4 + column-1)%library.length];
-          const cover = document.createElement('a');
-          cover.className = 'printed-jacket';
-          cover.href = '../pieces/'+encodeURIComponent(piece.slug)+'/index.html';
-          cover.setAttribute('aria-label',piece.title);
-          setJacket(cover,films[piece.slug]);
-          wall.append(cover);
-          zone.jackets.push({cover,side,column,row});
+  function buildTVSelector(zone,list) {
+    const stage = document.createElement('div');
+    stage.className = 'zone-sticky';
+    const mount = document.createElement('div');
+    mount.className = 'tv-mount';
+    const screen = document.getElementById('floating-screen').content.firstElementChild.cloneNode(true);
+    screen.append(list);
+    mount.append(screen);
+    const strip = document.createElement('div');
+    strip.className = 'tv-picker';
+    strip.setAttribute('role','group');
+    strip.setAttribute('aria-label','Select a game for the TV');
+    strip.style.setProperty('--slots',zone.items.length);
+    zone.buttons = zone.items.map((item,index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-label',item.querySelector('a').getAttribute('aria-label'));
+      button.append(item.querySelector('img').cloneNode());
+      button.addEventListener('click',() => {
+        if (reduce.matches) {
+          resetTVSelector(zone,index);
+        } else {
+          const offset = (index+.3)*zone.step;
+          scrollTo({top:scrollY+zone.el.getBoundingClientRect().top-navHeight+offset,behavior:'instant'});
+          queueUpdate();
         }
-      }
+      });
+      strip.append(button);
+      return button;
+    });
+    for (const type of ['guide','cursor']) {
+      const arrow = svgNode('svg',{class:'tv-arrow tv-'+type,viewBox:'0 0 20 16','aria-hidden':'true'});
+      arrow.append(svgNode('path',{d:'M2 2H18L10 14Z'}));
+      strip.append(arrow);
     }
-    screen.prepend(wall);
+    stage.append(mount,strip);
+    zone.el.append(stage);
+    zone.stage = stage;
+    zone.strip = strip;
+    resetTVSelector(zone,0);
   }
 
-  function drawCarousel(zone,progress) {
-    const count = zone.items.length;
-    const position = progress*(count-1);
-    const delta = position-zone.seated;
-    const direction = Math.sign(delta);
-    // Snap when the incoming midpoint passes the edge of the floating glass.
-    const triggerTime = .5*(1-.60/zone.lane);
-    const approach = clamp((Math.abs(delta)-.36)/(.64-.36));
-    let time = zone.seated + direction*triggerTime*approach;
+  function resetTVSelector(zone,index) {
+    zone.flight = null;
+    zone.guide = index;
+    zone.lastTick = 0;
+    zone.strip.style.setProperty('--guide',index);
+    zone.strip.style.setProperty('--cursor',index);
+    zone.strip.style.setProperty('--lift','0px');
+    selectTVGame(zone,index);
+  }
+
+  function drawTVSelector(zone,distance) {
+    const last = zone.items.length-1;
+    const position = Math.max(0,Math.min(last,distance/zone.step-.3));
+    const slot = Math.floor(position);
+    // A short rest over each thumbnail gives the outline a definite lock.
+    const target = slot+ease(clamp((position-slot-.14)/.72));
     const now = performance.now();
-    if (!zone.snap && Math.abs(delta) >= .64) {
-      zone.snap = {from:time,to:zone.seated+direction,start:now};
-    }
-    if (zone.snap) {
-      const {from,to,start} = zone.snap;
-      const elapsed = clamp((now-start)/360);
-      time = from+(to-from)*ease(elapsed);
-      if (elapsed === 1) {
-        zone.seated = to;
-        zone.snap = null;
+    const elapsed = zone.lastTick ? Math.min(50,now-zone.lastTick) : 0;
+    zone.lastTick = now;
+
+    if (zone.flight) {
+      const {to,start} = zone.flight;
+      const t = clamp((now-start-100)/420);
+      zone.strip.style.setProperty('--cursor',zone.selected+(to-zone.selected)*ease(t));
+      zone.strip.style.setProperty('--lift',(-12*Math.sin(Math.PI*t))+'px');
+      if (t === 1) {
+        selectTVGame(zone,to);
+        zone.flight = null;
       }
       queueUpdate();
+      return;
     }
-    const seated = Math.round(time);
-    zone.items.forEach((item,index) => {
-      let age = time-index;
-      if (count === 3) age -= count*Math.round(age/count);
-      const x = screenPosition(age,zone.lane,zone.offstage);
-      const side = Math.sign(x) || Math.sign(-age) || 1;
-      item.classList.toggle('is-docked',index === seated);
-      if (index === seated) {
-        item.style.removeProperty('transform');
-      } else {
-        const offset = (x-side*zone.lane)*zone.glassWidth;
-        item.style.transform = jacketMatrix(zone,side,0,0,offset);
-      }
-    });
+
+    // Visit intervening games even if a fast wheel gesture crosses two slots.
+    const goal = Math.max(zone.selected-1,Math.min(zone.selected+1,target));
+    const delta = goal-zone.guide;
+    const step = elapsed/720;
+    zone.guide = Math.abs(delta)<=step ? goal : zone.guide+Math.sign(delta)*step;
+    zone.strip.style.setProperty('--guide',zone.guide);
+    if (Number.isInteger(zone.guide) && zone.guide !== zone.selected) {
+      zone.flight = {to:zone.guide,start:now};
+    }
+    if (zone.guide !== goal || zone.flight) queueUpdate();
   }
 
   function makeZone(layout,works) {
@@ -253,17 +249,7 @@
     list.append(...items);
     const state = {el,kind:layout.kind,items,drawings,travel:0};
     if (layout.kind === 'carousel') {
-      state.seated = 0;
-      state.stage = document.createElement('div');
-      state.stage.className = 'zone-sticky';
-      items[0].classList.add('is-docked');
-      const screen = document.getElementById('floating-screen').content.firstElementChild.cloneNode(true);
-      state.frame = screen;
-      for (const item of items) setJacket(item,item.id);
-      buildJacketWalls(state,screen);
-      screen.append(list);
-      state.stage.append(screen);
-      el.append(state.stage);
+      buildTVSelector(state,list);
     } else if (layout.kind === 'city') {
       const stage = document.createElement('div');
       stage.className = 'zone-sticky';
@@ -287,10 +273,27 @@
     if (works.length) makeZone(layout,works);
   }
 
+  const directory = document.getElementById('arcade-index');
+  const files = directory.querySelector('.directory-files');
+  for (const [index,piece] of pieces.entries()) {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = `../pieces/${encodeURIComponent(piece.slug)}/index.html`;
+    const number = document.createElement('span');
+    number.className = 'file-number';
+    number.textContent = `[${String(index+1).padStart(2,'0')}]`;
+    const title = document.createElement('span');
+    title.textContent = piece.title;
+    const type = document.createElement('span');
+    type.className = 'file-type';
+    type.textContent = 'APP';
+    link.append(number,title,type);
+    item.append(link);
+    files.append(item);
+  }
+  directory.hidden = !pieces.length;
+
   const marquee = document.querySelector('.arcade-wordmark');
-  const ripples = document.querySelector('.arcade-ripples');
-  const feature = zones.find(zone => zone.kind === 'feature');
-  const carouselGlass = document.querySelector('.screen-glass');
   const depthLayer = marquee.querySelector('.marquee-depth');
   const titleCopies = [...depthLayer.children]; // Back to front, in SVG paint order.
   const titleCenter = depthLayer.ownerSVGElement.viewBox.baseVal.width/2;
@@ -313,8 +316,6 @@
     if (reduce.matches) drawTitleDepth(0);
     navHeight = nav.offsetHeight;
     document.body.style.setProperty('--nav-height',navHeight+'px');
-    const radius = Math.hypot(ripples.clientWidth,innerHeight-navHeight)/2;
-    ripples.style.setProperty('--ripple-radius',radius+'px');
     for (const zone of zones) {
       if (zone.kind === 'entry') {
         zone.angles = zone.items.map(item => {
@@ -335,24 +336,9 @@
         zone.city.resize();
       }
       if (zone.stage) {
-        if (reduce.matches) {
-          zone.seated = 0;
-          zone.snap = null;
-          zone.items.forEach((item,index) => item.classList.toggle('is-docked',index === 0));
-        }
-        zone.stageWidth = zone.stage.clientWidth;
-        zone.frameWidth = zone.frame.offsetWidth;
-        zone.glassWidth = zone.frameWidth*472/600;
-        zone.columns = zone.stageWidth < 700 ? 2 : 4;
-        const innerSpan = (zone.stageWidth*.54-zone.frameWidth*.48)*.44/(zone.columns-.56);
-        zone.lane = (zone.frameWidth*.48+innerSpan/2)/zone.glassWidth;
-        zone.offstage = zone.stageWidth/zone.glassWidth+1;
-        for (const {cover,side,column,row} of zone.jackets) {
-          cover.hidden = column >= zone.columns;
-          if (!cover.hidden) cover.style.transform = jacketMatrix(zone,side,column,row);
-        }
-        if (reduce.matches) drawCarousel(zone,0);
-        zone.travel = Math.max(0,zone.items.length-1) * Math.min(innerHeight*.64,innerWidth*.92);
+        zone.step = Math.max(600,zone.stage.clientHeight*1.18);
+        zone.travel = (zone.items.length-1+.85)*zone.step;
+        if (reduce.matches) resetTVSelector(zone,zone.selected);
         zone.el.style.setProperty('--travel',zone.travel+'px');
       }
     }
@@ -371,24 +357,21 @@
       return;
     }
     const rect = zone.el.getBoundingClientRect();
-    if (rect.bottom < 0 || rect.top > innerHeight) return;
+    if (rect.bottom < 0 || rect.top > innerHeight) {
+      if (zone.stage) {
+        const index = rect.bottom < 0 ? zone.items.length-1 : 0;
+        if (zone.selected !== index || zone.guide !== index || zone.flight) resetTVSelector(zone,index);
+      }
+      return;
+    }
     if (zone.city) {
       zone.city.draw(clamp((navHeight-rect.top)/zone.travel));
     } else if (zone.stage) {
-      drawCarousel(zone,clamp((navHeight-rect.top)/Math.max(1,zone.travel)));
+      drawTVSelector(zone,navHeight-rect.top);
     }
   }
   function update() {
     queued = false;
-    if (feature) {
-      const screen = feature.items[0].getBoundingClientRect();
-      const glass = carouselGlass?.getBoundingClientRect() || screen;
-      const section = feature.el.getBoundingClientRect();
-      const progress = (innerHeight-section.top)/(innerHeight+section.height);
-      ripples.style.setProperty('--ripple-center',(screen.top+screen.height/2)+'px');
-      ripples.style.setProperty('--screen-center',(glass.top+glass.height/2)+'px');
-      ripples.style.setProperty('--ripple-phase',reduce.matches ? '0%' : (progress*130).toFixed(3)+'%');
-    }
     // Reveal the same fraction of the small letters that the nav has cropped from the large ones.
     const sign = marquee.getBoundingClientRect();
     const cropped = clamp((navHeight-sign.top) / Math.max(1,sign.height));
@@ -413,14 +396,10 @@
       update();
       return;
     }
-    if (!zone.stage || reduce.matches) {
-      item.scrollIntoView({block:'center',behavior:'instant'}); update(); return;
+    if (!zone.stage) {
+      item.scrollIntoView({block:'center',behavior:'instant'});
+      update();
     }
-    zone.seated = zone.items.indexOf(item);
-    zone.snap = null;
-    const p = zone.seated/Math.max(1,zone.items.length-1);
-    const top = scrollY + zone.el.getBoundingClientRect().top - navHeight + p*zone.travel;
-    scrollTo({top,behavior:'instant'}); update();
   }
   addEventListener('scroll',queueUpdate,{passive:true});
   addEventListener('resize',measure);

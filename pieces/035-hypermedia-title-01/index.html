@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#e8ebea" />
+    <meta name="theme-color" content="#f2f1e9" />
     <meta
       name="description"
-      content="A conveyor feeds ten geometric letters into a small Rube Goldberg machine where impacts tip a teeter-totter, walkers topple dominoes, and spinners trade momentum."
+      content="Bare letters fall into HYPERMEDIA, sprout legs, and run through a maze of spinning balances. Three woodchippers along the bottom recycle them overhead."
     />
     <title>Hypermedia Title 01 · Hypermedia Club</title>
     <style>
       :root {
         color-scheme: light;
-        --field: #e8ebea;
+        --field: #f2f1e9;
         --paper: #f4f5f2;
         --ink: #171918;
         --muted: #5d625f;
@@ -60,134 +60,11 @@
         outline-offset: -8px;
       }
 
-      .letter-field {
-        position: absolute;
-        inset: 0;
-        overflow: hidden;
-        contain: strict;
-        pointer-events: none;
-      }
-
-      .conveyor {
-        position: absolute;
-        top: 0;
-        left: 0;
-        height: 18px;
-        border: 3px solid var(--ink);
-        border-radius: 999px;
-        pointer-events: none;
-        transform-origin: 0 0;
-      }
-
-      .conveyor-roller {
-        position: absolute;
-        top: 50%;
-        width: 12px;
-        height: 12px;
-        margin-top: -6px;
-        border: 2px solid var(--ink);
-        border-radius: 50%;
-        background: var(--field);
-      }
-
-      .conveyor-roller::after {
-        position: absolute;
-        top: 50%;
-        left: 1px;
-        width: 6px;
-        height: 2px;
-        margin-top: -1px;
-        background: var(--ink);
-        content: '';
-      }
-
-      .conveyor-roller--left { left: 1px; }
-      .conveyor-roller--right { right: 1px; }
-      .conveyor-roller { animation: conveyor-turn 900ms linear infinite; }
-
-      @keyframes conveyor-turn {
-        to { transform: rotate(360deg); }
-      }
-
-      .falling-letter {
-        position: absolute;
-        top: 0;
-        left: 0;
+      #machine {
         display: block;
-        width: var(--body-size);
-        height: var(--body-size);
-        overflow: visible;
-        transform-origin: 50% 50%;
-        will-change: transform;
-      }
-
-      .rule {
-        position: absolute;
-        inset: 0;
         width: 100%;
         height: 100%;
-        overflow: visible;
         pointer-events: none;
-      }
-
-      .rule-line {
-        fill: none;
-        stroke: var(--ink);
-        stroke-width: 6;
-        stroke-linecap: square;
-        stroke-linejoin: round;
-      }
-
-      .fulcrum {
-        fill: var(--ink);
-        stroke: none;
-      }
-
-      .spinner-field {
-        position: absolute;
-        inset: 0;
-        overflow: hidden;
-        pointer-events: none;
-      }
-
-      .spinner {
-        position: absolute;
-        top: 0;
-        left: 0;
-        height: 3px;
-        background: var(--ink);
-        transform-origin: 50% 50%;
-        will-change: transform;
-      }
-
-      .spinner::after {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        width: 8px;
-        height: 8px;
-        border: 2px solid var(--ink);
-        border-radius: 50%;
-        background: var(--field);
-        content: '';
-        transform: translate(-50%, -50%);
-      }
-
-      .domino-field {
-        position: absolute;
-        inset: 0;
-        overflow: hidden;
-        pointer-events: none;
-      }
-
-      .domino {
-        position: absolute;
-        top: 0;
-        left: 0;
-        display: block;
-        background: var(--ink);
-        transform-origin: 50% 100%;
-        will-change: transform;
       }
 
       body.debug-mode {
@@ -384,7 +261,6 @@
 
       @media (prefers-reduced-motion: reduce) {
         .glyph .construction { transition: none; }
-        .conveyor-roller { animation: none; }
       }
     </style>
     <script defer src="https://bakalytics.com/bakalytics.js" data-property="8c7d566e-6125-40d6-8921-d634e1d7f0ea"></script>
@@ -394,32 +270,10 @@
       id="stage"
       class="stage"
       tabindex="0"
-      aria-label="A conveyor feeds the geometric letters in HYPERMEDIA onto a center-pivoting teeter-totter. The letters land, sprout legs, walk into two banks of dominoes, and set nearby spinners turning before leaving the frame. Once the machine is empty, it starts again. Click, tap, or press Enter to restart it now."
+      aria-label="HYPERMEDIA. Bare letters drop from above to spell the word, then sprout legs and run. Runners jump across spinning balances and a recharging spring flings them toward three woodchippers. The maze slides apart and rebuilds after every run. Tap a letter to shove it or tap a balance to spin it. Press N for a new maze or R, Space or Enter to replay."
     >
       <h1 class="sr-only">Hypermedia</h1>
-      <div id="conveyor" class="conveyor" aria-hidden="true">
-        <span class="conveyor-roller conveyor-roller--left"></span>
-        <span class="conveyor-roller conveyor-roller--right"></span>
-      </div>
-      <div id="letter-field" class="letter-field" aria-hidden="true"></div>
-      <div class="spinner-field" aria-hidden="true">
-        <span class="spinner"></span>
-        <span class="spinner"></span>
-      </div>
-      <div class="domino-field" aria-hidden="true">
-        <span class="domino"></span>
-        <span class="domino"></span>
-        <span class="domino"></span>
-        <span class="domino"></span>
-        <span class="domino"></span>
-        <span class="domino"></span>
-        <span class="domino"></span>
-        <span class="domino"></span>
-      </div>
-      <svg class="rule" aria-hidden="true">
-        <path id="rule-path" class="rule-line" d="" />
-        <path id="fulcrum-path" class="fulcrum" d="" />
-      </svg>
+      <svg id="machine" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
     </main>
 
     <main id="catalog" class="catalog" hidden>
@@ -437,6 +291,7 @@
       </section>
     </main>
 
+    <script src="maze.js"></script>
     <script>
       (() => {
         'use strict';
@@ -445,12 +300,6 @@
         const DEBUG_MODE = new URLSearchParams(location.search).get('debug') === 'true';
         const stage = document.getElementById('stage');
         const catalog = document.getElementById('catalog');
-        const conveyor = document.getElementById('conveyor');
-        const letterField = document.getElementById('letter-field');
-        const spinners = [...document.querySelectorAll('.spinner')];
-        const dominoes = [...document.querySelectorAll('.domino')];
-        const rulePath = document.getElementById('rule-path');
-        const fulcrumPath = document.getElementById('fulcrum-path');
         const grid = document.querySelector('.grid');
         const toggle = document.querySelector('.guide-toggle');
 
@@ -536,7 +385,8 @@
           D(svg) {
             svg.append(
               rect(12, 10, 35, 80, C.orange),
-              path('M47 10 H52 A38 40 0 0 1 52 90 H47 Z', C.yellow)
+              path('M47 10 H52 A38 40 0 0 1 52 90 H47 Z', C.yellow),
+              path('M47 32 H51 A13 18 0 0 1 51 68 H47 Z', C.paper)
             );
           },
           E(svg) {
@@ -571,8 +421,10 @@
           },
           I(svg) {
             svg.append(
-              rect(20, 10, 60, 80, '#68bd67'),
-              rect(45, 10, 10, 80, '#36a644')
+              rect(33, 10, 34, 80, '#68bd67'),
+              rect(46, 10, 8, 80, '#36a644'),
+              rect(19, 10, 62, 13, '#68bd67'),
+              rect(19, 77, 62, 13, '#68bd67')
             );
           },
           J(svg) {
@@ -616,7 +468,8 @@
           P(svg) {
             svg.append(
               rect(12, 10, 34, 80, C.teal),
-              path('M46 10 H54 A28 25 0 0 1 54 60 H46 Z', '#67c0b4')
+              path('M46 10 H54 A28 25 0 0 1 54 60 H46 Z', '#67c0b4'),
+              path('M46 26 H52 A10 9 0 0 1 52 44 H46 Z', C.paper)
             );
           },
           Q(svg) {
@@ -629,6 +482,7 @@
             svg.append(
               rect(12, 10, 33, 80, '#1b82bd'),
               path('M45 10 H53 A27 24 0 0 1 53 58 H45 Z', '#0b91cf'),
+              path('M45 26 H51 A10 8 0 0 1 51 42 H45 Z', C.paper),
               polygon('45,52 64,52 88,90 64,90 45,61', '#126da4')
             );
           },
@@ -754,1289 +608,352 @@
           });
         }
 
-        // Samples a glyph's artwork on a grid to find how much ink it carries
-        // and where that ink sits. Shapes paint in order, so the topmost one
-        // under a sample decides it: a cut-out in the ground colour takes mass
-        // away rather than adding it.
-        function weighGlyph(letter, probe) {
-          if (typeof DOMPoint !== 'function') return null;
-          probe.replaceChildren();
-          glyphBuilders[letter](probe);
-          const shapes = [...probe.querySelectorAll('*')].filter(
-            node => typeof node.isPointInFill === 'function'
-          );
-          if (!shapes.length) return null;
-
-          const GRID = 26;
-          const step = 100 / GRID;
-          let hits = 0;
-          let sumX = 0;
-          let sumY = 0;
-          for (let row = 0; row < GRID; row++) {
-            for (let column = 0; column < GRID; column++) {
-              const x = (column + 0.5) * step;
-              const y = (row + 0.5) * step;
-              const point = new DOMPoint(x, y);
-              let paint = null;
-              for (const shape of shapes) {
-                try {
-                  if (shape.isPointInFill(point)) paint = shape;
-                } catch (error) {
-                  return null;
-                }
-              }
-              if (!paint || paint.getAttribute('fill') === C.paper) continue;
-              hits += 1;
-              sumX += x;
-              sumY += y;
-            }
-          }
-          if (!hits) return null;
-          return { ink: hits / (GRID * GRID), x: sumX / hits, y: sumY / hits };
-        }
-
-        function weighGlyphs(letters) {
-          const stats = {};
-          const probe = el('svg', { viewBox: '0 0 100 100', width: '100', height: '100' });
-          probe.style.cssText =
-            'position:absolute;left:-9999px;top:0;visibility:hidden;pointer-events:none';
-          document.body.append(probe);
-
-          let total = 0;
-          let counted = 0;
-          for (const letter of new Set(letters)) {
-            const weighed = weighGlyph(letter, probe);
-            if (!weighed) continue;
-            stats[letter] = weighed;
-            total += weighed.ink;
-            counted += 1;
-          }
-          probe.remove();
-
-          const average = counted ? total / counted : 1;
-          for (const letter of Object.keys(stats)) {
-            const weighed = stats[letter];
-            // Mass against the average letter, where the ink balances across the
-            // body, and how high it rides — both as a share of the body size.
-            weighed.mass = Math.max(0.6, Math.min(1.6, weighed.ink / average));
-            weighed.balance = (weighed.x - 50) / 100;
-            weighed.rise = (50 - weighed.y) / 100;
-          }
-          return stats;
-        }
-
-        function startPhysics() {
-          const WORD = [...'HYPERMEDIA'];
-          // Drop from the longest lever arms toward the fulcrum: left edge,
-          // right edge, then the next pair inward.
-          const dropRank = index =>
-            index < WORD.length * 0.5
-              ? index * 2
-              : (WORD.length - 1 - index) * 2 + 1;
-          // Odds that a walker reaching an end keeps going instead of turning.
-          // A thinning line wanders off sooner: the fewer walkers are left, the
-          // less often one turns back.
-          const STEP_OFF_CHANCE = 0.08;
-          // Give the word a short patrol before the moving slope starts
-          // winning over the walkers' own direction.
-          const PATROL_GRACE = 2600;
-          const stepOffChance = walking =>
-            STEP_OFF_CHANCE * (1 + (WORD.length - walking) * 0.9);
-          const TEETER_MAX_ANGLE = (30 * Math.PI) / 180;
-          // The plank is a balance, not a metronome. The walkers' combined
-          // leverage about the fulcrum sets the angle it wants to hold, and it
-          // swings toward that angle with the weight of a real beam: a letter
-          // out at the tip moves it far more than one loitering by the pivot.
-          const TEETER_LEVERAGE = 3.4;
-          const TEETER_STIFFNESS = 6.5;
-          const TEETER_DAMPING = 0.955;
-          // A landing transfers some of the letter's momentum into the beam.
-          // The cap keeps a hard hit lively without letting one glyph fling the
-          // whole word off-screen before the spring can answer.
-          const TEETER_IMPACT_TRANSFER = 0.04;
-          const TEETER_IMPACT_MIN_SPEED = 42;
-          const TEETER_MAX_VELOCITY = 0.9;
-          const TEETER_MASS = 3.2;
-          const SPINNER_MASS = 1.8;
-          const SPINNER_DRAG = 0.997;
-          const SPINNER_MAX_VELOCITY = 6;
-          const BAR_COLLISION_RADIUS = 6;
-          const DOMINOES_PER_BANK = 4;
-          const MAX_FEED_AND_SETTLE_TIME = 14000;
-          let teeterVelocity = 0;
-          const LEG_ANCHORS = {
-            A: [24, 76],
-            D: [30, 61],
-            E: [30, 70],
-            H: [27, 73],
-            I: [34, 66],
-            M: [22, 78],
-            P: [25, 38],
-            R: [26, 72],
-            Y: [44, 56],
-          };
-          const LEG_COLORS = {
-            A: [C.blue, C.navy],
-            D: [C.orange, C.yellow],
-            E: [C.taupe, C.taupe],
-            H: ['#74458a', '#9b83a7'],
-            I: ['#68bd67', '#68bd67'],
-            M: [C.pink, '#ec68a3'],
-            P: [C.teal, C.teal],
-            R: ['#1b82bd', '#126da4'],
-            Y: [C.slate, C.slate],
-          };
-          const GLYPHS = weighGlyphs(WORD);
+        function startMachine() {
+          const art = document.getElementById('machine');
+          const sim = window.HypermediaMaze;
           const motion = matchMedia('(prefers-reduced-motion: reduce)');
-          const world = {
-            width: 0,
-            height: 0,
-            inset: 0,
-            groundY: 0,
-            ledge: 0,
-            ledgeLeft: 0,
-            ledgeRight: 0,
-            ledgeCenter: 0,
-            teeterAngle: 0,
-            conveyor: null,
-            spinners: [],
-            dominos: [],
-            size: 0,
+          const paper = '#f2f1e9',
+            steel = '#858c83',
+            iron = '#282d2a',
+            red = '#cd4a32';
+          const legs = {
+            H: [27, 73, '#74458a'],
+            Y: [44, 56, C.slate],
+            P: [25, 38, C.teal],
+            E: [30, 70, C.taupe],
+            R: [26, 72, '#1b82bd'],
+            M: [22, 78, C.pink],
+            D: [30, 61, C.orange],
+            I: [34, 66, '#68bd67'],
+            A: [24, 76, C.blue],
           };
-          let bodies = [];
-          let animationFrame = 0;
-          let resizeFrame = 0;
-          let lastTime = 0;
-          let settledFrames = 0;
-          let phase = 'falling';
-          let phaseStarted = 0;
-          let fallStartedAt = 0;
-          let emptyAt = 0;
+          let state, cast, blades, pistons, mills, drawers, drawnLevel;
+          let frame = 0,
+            previous = null,
+            bank = 0,
+            visible = true;
+          const inputs = [];
+          const seedParam = new URLSearchParams(location.search).get('seed');
+          let replaySeed =
+            seedParam !== null && /^\d+$/.test(seedParam)
+              ? Number(seedParam) >>> 0
+              : crypto.getRandomValues(new Uint32Array(1))[0];
 
-          const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-          const toss = () => Math.random() - 0.5;
+          function add(parent, name, attrs) {
+            const node = el(name, attrs);
+            parent.append(node);
+            return node;
+          }
 
-          document.body.classList.toggle('debug-mode', false);
-          stage.hidden = false;
-          catalog.hidden = true;
-
-          function measureWorld() {
-            world.width = stage.clientWidth || innerWidth;
-            world.height = stage.clientHeight || innerHeight;
-            world.inset = Math.max(14, world.width * 0.035);
-            world.groundY = Math.round(world.height * (world.height < 520 ? 0.5 : 0.52));
-            world.teeterAngle = 0;
-
-            const span = world.width - world.inset * 2;
-            world.ledge = Math.round(clamp(span * (world.width < 520 ? 0.86 : 0.72), 180, 900));
-            world.ledgeLeft = Math.round((world.width - world.ledge) * 0.5);
-            world.ledgeRight = world.ledgeLeft + world.ledge;
-            world.ledgeCenter = world.width * 0.5;
-
-            // Every letter has to land on the rule, so the word is sized to
-            // stand on it with room to spare.
-            world.size = clamp(
-              Math.max(world.ledge / 11, Math.min(world.ledge / 6.4, 68)),
-              46,
-              112
-            );
-            if (world.height < 480) world.size = Math.min(world.size, 58);
-            world.size = Math.min(world.size, world.ledge / (WORD.length * 1.25));
-
-            const lowerHeight = Math.max(world.height - world.groundY, 1);
-            world.conveyor = {
-              left: world.inset + world.size * 0.2,
-              right: world.ledgeCenter - world.ledge * 0.08,
-              y: clamp(
-                world.height * 0.16,
-                world.size * 0.9,
-                world.groundY - world.size * 1.8
-              ),
-              speed: clamp(world.width * 0.14, 72, 150),
-            };
-            conveyor.style.width = `${world.conveyor.right - world.conveyor.left}px`;
-            conveyor.style.transform =
-              `translate3d(${world.conveyor.left}px, ${world.conveyor.y}px, 0)`;
-
-            const spinnerWidth = clamp(world.ledge * 0.24, 72, 190);
-            world.spinners = spinners.map((node, index) => {
-              const side = index ? 1 : -1;
-              const angle = side * 0.2;
-              const spinner = {
-                node,
-                x: world.ledgeCenter + side * world.ledge * 0.42,
-                y: world.groundY + lowerHeight * 0.22,
-                half: spinnerWidth * 0.5,
-                angle,
-                angularVelocity: 0,
-                inertia: (SPINNER_MASS * spinnerWidth * spinnerWidth) / 12,
-                cos: Math.cos(angle),
-                sin: Math.sin(angle),
-                touchingTeeter: false,
-              };
-              node.style.width = `${spinnerWidth}px`;
-              renderSpinner(spinner);
-              return spinner;
+          function stroke(parent, d, color, width) {
+            return add(parent, 'path', {
+              d,
+              fill: 'none',
+              stroke: color,
+              'stroke-width': width,
+              'stroke-linejoin': 'round',
+              'stroke-linecap': 'round',
             });
+          }
 
-            const dominoWidth = clamp(world.size * 0.14, 7, 11);
-            const dominoHeight = clamp(world.size * 0.54, 24, 38);
-            const dominoSpacing = dominoWidth * 1.9;
-            world.dominos = dominoes.map((node, index) => {
-              const bank = Math.floor(index / DOMINOES_PER_BANK);
-              const order = index % DOMINOES_PER_BANK;
-              const direction = bank ? 1 : -1;
-              const innerDistance =
-                world.ledge * 0.5 -
-                world.size * 0.85 -
-                dominoSpacing * (DOMINOES_PER_BANK - 1);
-              node.style.width = `${dominoWidth}px`;
-              node.style.height = `${dominoHeight}px`;
-              return {
-                node,
-                bank,
-                order,
-                direction,
-                localX: direction * (innerDistance + order * dominoSpacing),
-                width: dominoWidth,
-                height: dominoHeight,
-                angle: 0,
-                angularVelocity: 0,
-                active: false,
-                fallen: false,
-                passedOn: false,
-                transferred: false,
-                baseX: 0,
-                baseY: 0,
-              };
+          function pin(parent, x, y, r, fill = paper) {
+            return add(parent, 'circle', { cx: x, cy: y, r, fill, stroke: iron, 'stroke-width': 1.65 });
+          }
+
+          function drawChipper(group, mill) {
+            const k = state.size,
+              d = mill.direction;
+            const shop = add(group, 'g', {
+              transform: `translate(${mill.x} ${mill.drum}) scale(${k * d} ${k})`,
             });
-            renderDominos();
-          }
-
-          function renderDominos() {
-            const cos = Math.cos(world.teeterAngle);
-            const sin = Math.sin(world.teeterAngle);
-            for (const domino of world.dominos) {
-              domino.baseX = world.ledgeCenter + domino.localX * cos;
-              domino.baseY = world.groundY + domino.localX * sin;
-              domino.node.style.transform =
-                `translate3d(${domino.baseX - domino.width * 0.5}px, ` +
-                `${domino.baseY - domino.height}px, 0) ` +
-                `rotate(${world.teeterAngle + domino.angle}rad)`;
-            }
-          }
-
-          function tipDomino(domino, shove = 0) {
-            if (!domino || domino.active || domino.fallen || motion.matches) return;
-            domino.active = true;
-            domino.angularVelocity =
-              domino.direction * (1.35 + clamp(Math.abs(shove) / 180, 0, 1.25));
-          }
-
-          function updateDominos(step) {
-            for (const domino of world.dominos) {
-              if (!domino.active || domino.fallen) continue;
-              const fall = Math.abs(domino.angle);
-              domino.angularVelocity +=
-                domino.direction * (3.2 + Math.sin(fall) * 8.5) * step;
-              domino.angle += domino.angularVelocity * step;
-
-              if (!domino.passedOn && Math.abs(domino.angle) > 0.48) {
-                domino.passedOn = true;
-                const next = world.dominos[
-                  domino.bank * DOMINOES_PER_BANK + domino.order + 1
-                ];
-                if (domino.order < DOMINOES_PER_BANK - 1) {
-                  tipDomino(next, domino.angularVelocity * domino.height);
+            add(shop, 'path', {
+              d: 'M-.81 -.10 L.81 -.10 L.88 .55 L.56 .86 H-.53 L-.87 .52Z',
+              fill: '#d3a647',
+              stroke: iron,
+              'stroke-width': 0.09,
+            });
+            stroke(shop, 'M-.58 .82 l-.08 .20 M.54 .82 l.10 .20', iron, 0.11);
+            stroke(shop, 'M-.58 .18 h1.16', iron, 0.53);
+            const wheels = [-0.34, 0.34].map(x => {
+              const axle = add(shop, 'g', { transform: `translate(${x} .09)` });
+              const rotor = add(axle, 'g', {});
+              const teeth = [];
+              for (let i = 0; i < 8; i++) {
+                for (const [offset, radius] of [
+                  [0, 0.3],
+                  [0.4, 0.3],
+                  [0.48, 0.213],
+                ]) {
+                  const a = ((i + offset) * Math.PI) / 4;
+                  teeth.push(
+                    (i === 0 && offset === 0 ? 'M' : 'L') + Math.cos(a) * radius + ' ' + Math.sin(a) * radius
+                  );
                 }
               }
-
-              if (
-                domino.order === DOMINOES_PER_BANK - 1 &&
-                !domino.transferred &&
-                Math.abs(domino.angle) > 0.82
-              ) {
-                domino.transferred = true;
-                const spinner = world.spinners[domino.bank];
-                spinner.angularVelocity = clamp(
-                  spinner.angularVelocity + domino.direction * 4.2,
-                  -SPINNER_MAX_VELOCITY,
-                  SPINNER_MAX_VELOCITY
-                );
-              }
-
-              if (Math.abs(domino.angle) >= Math.PI * 0.48) {
-                domino.angle = domino.direction * Math.PI * 0.48;
-                domino.angularVelocity = 0;
-                domino.fallen = true;
-              }
-            }
-            renderDominos();
+              add(rotor, 'path', { d: teeth.join(' ') + 'Z', fill: paper, stroke: iron, 'stroke-width': 0.045 });
+              add(rotor, 'circle', { r: 0.075, fill: iron });
+              return rotor;
+            });
+            stroke(shop, 'M-.39 .61 h.78', iron, 0.045);
+            return wheels;
           }
 
-          function renderSpinner(spinner) {
-            spinner.node.style.transform =
-              `translate3d(${spinner.x - spinner.half}px, ${spinner.y - 1.5}px, 0) ` +
-              `rotate(${spinner.angle}rad)`;
-          }
-
-          function updateSpinners(step) {
-            for (const spinner of world.spinners) {
-              if (motion.matches) spinner.angularVelocity = 0;
-              else {
-                spinner.angle = (spinner.angle + spinner.angularVelocity * step) % (Math.PI * 2);
-                spinner.angularVelocity *= Math.pow(SPINNER_DRAG, step * 60);
-              }
-              spinner.cos = Math.cos(spinner.angle);
-              spinner.sin = Math.sin(spinner.angle);
-              renderSpinner(spinner);
-            }
-          }
-
-          function endpointContact(spinner, spinnerEnd) {
-            const spinnerAlong = spinnerEnd * spinner.half;
-            const pointX = spinner.x + spinnerAlong * spinner.cos;
-            const pointY = spinner.y + spinnerAlong * spinner.sin;
-            const dx = pointX - world.ledgeCenter;
-            const dy = pointY - world.groundY;
-            const teeterAlong = clamp(
-              dx * Math.cos(world.teeterAngle) + dy * Math.sin(world.teeterAngle),
-              -world.ledge * 0.5,
-              world.ledge * 0.5
-            );
-            const closestX = world.ledgeCenter + teeterAlong * Math.cos(world.teeterAngle);
-            const closestY = world.groundY + teeterAlong * Math.sin(world.teeterAngle);
-            return {
-              distance: Math.hypot(pointX - closestX, pointY - closestY),
-              dx: pointX - closestX,
-              dy: pointY - closestY,
-              spinnerAlong,
-              teeterAlong,
-            };
-          }
-
-          function teeterEndpointContact(spinner, teeterEnd) {
-            const teeterAlong = teeterEnd * world.ledge * 0.5;
-            const pointX = world.ledgeCenter + teeterAlong * Math.cos(world.teeterAngle);
-            const pointY = world.groundY + teeterAlong * Math.sin(world.teeterAngle);
-            const dx = pointX - spinner.x;
-            const dy = pointY - spinner.y;
-            const spinnerAlong = clamp(
-              dx * spinner.cos + dy * spinner.sin,
-              -spinner.half,
-              spinner.half
-            );
-            const closestX = spinner.x + spinnerAlong * spinner.cos;
-            const closestY = spinner.y + spinnerAlong * spinner.sin;
-            return {
-              distance: Math.hypot(pointX - closestX, pointY - closestY),
-              // Keep every normal pointing from the teeter toward the spinner.
-              dx: closestX - pointX,
-              dy: closestY - pointY,
-              spinnerAlong,
-              teeterAlong,
-            };
-          }
-
-          function resolveTeeterSpinnerCollisions() {
-            if (motion.matches) return;
-
-            const teeterCos = Math.cos(world.teeterAngle);
-            const teeterSin = Math.sin(world.teeterAngle);
-            const teeterInertia = (TEETER_MASS * world.ledge * world.ledge) / 12;
-
-            for (const spinner of world.spinners) {
-              const contacts = [
-                endpointContact(spinner, -1),
-                endpointContact(spinner, 1),
-                teeterEndpointContact(spinner, -1),
-                teeterEndpointContact(spinner, 1),
-              ];
-              const contact = contacts.reduce(
-                (closest, candidate) =>
-                  !closest || candidate.distance < closest.distance ? candidate : closest,
-                null
-              );
-
-              if (!contact || contact.distance > BAR_COLLISION_RADIUS) {
-                spinner.touchingTeeter = false;
+          function drawChips(body, parts, mill, age) {
+            // The teeth toss slivers directly out of the open housing.
+            const k = state.size,
+              d = mill.direction;
+            for (let i = 0; i < parts.length; i++) {
+              const t = age - 0.1 - i * 0.018;
+              const life = 0.34 + (i % 3) * 0.05;
+              const chip = parts[i];
+              if (t < 0 || t >= life) {
+                chip.setAttribute('visibility', 'hidden');
+                chip.removeAttribute('transform');
                 continue;
               }
-              if (spinner.touchingTeeter) continue;
-
-              let nx = contact.dx / Math.max(contact.distance, 0.001);
-              let ny = contact.dy / Math.max(contact.distance, 0.001);
-              if (contact.distance < 0.001) {
-                nx = -teeterSin;
-                ny = teeterCos;
-                const towardSpinner =
-                  (spinner.x - world.ledgeCenter) * nx +
-                  (spinner.y - world.groundY) * ny;
-                if (towardSpinner < 0) {
-                  nx *= -1;
-                  ny *= -1;
-                }
-              }
-
-              const teeterVx = -teeterVelocity * contact.teeterAlong * teeterSin;
-              const teeterVy = teeterVelocity * contact.teeterAlong * teeterCos;
-              const spinnerVx =
-                -spinner.angularVelocity * contact.spinnerAlong * spinner.sin;
-              const spinnerVy =
-                spinner.angularVelocity * contact.spinnerAlong * spinner.cos;
-              const relativeNormal =
-                (spinnerVx - teeterVx) * nx + (spinnerVy - teeterVy) * ny;
-              if (relativeNormal >= -4) continue;
-              spinner.touchingTeeter = true;
-
-              const teeterArm =
-                contact.teeterAlong * (teeterCos * ny - teeterSin * nx);
-              const spinnerArm =
-                contact.spinnerAlong * (spinner.cos * ny - spinner.sin * nx);
-              const inverseAngularMass =
-                (teeterArm * teeterArm) / teeterInertia +
-                (spinnerArm * spinnerArm) / spinner.inertia;
-              if (inverseAngularMass < 0.000001) continue;
-              const impulse =
-                (-1.16 * relativeNormal) / inverseAngularMass;
-
-              teeterVelocity = clamp(
-                teeterVelocity - (impulse * teeterArm) / teeterInertia,
-                -TEETER_MAX_VELOCITY,
-                TEETER_MAX_VELOCITY
-              );
-              spinner.angularVelocity = clamp(
-                spinner.angularVelocity + (impulse * spinnerArm) / spinner.inertia,
-                -SPINNER_MAX_VELOCITY,
-                SPINNER_MAX_VELOCITY
+              const vx = 3.1 + ((i * 5 + body.i) % 7) * 0.55;
+              const vy = 2.2 + ((i * 3 + body.i) % 5) * 0.66;
+              const x = mill.x + d * k * (0.24 + t * vx);
+              const y = mill.drum + k * (-0.15 - t * vy + 7 * t * t);
+              const scale = k * (1 - (t / life) ** 3);
+              chip.setAttribute('visibility', 'visible');
+              chip.setAttribute(
+                'transform',
+                `translate(${x} ${y}) rotate(${i * 41 + d * t * (280 + i * 29)}) scale(${scale})`
               );
             }
           }
 
-          function groundAt(x) {
-            const horizontalHalf = Math.cos(world.teeterAngle) * world.ledge * 0.5;
-            const offset = x - world.ledgeCenter;
-            if (Math.abs(offset) > horizontalHalf) return Infinity;
-            return world.groundY + offset * Math.tan(world.teeterAngle);
+          function build() {
+            art.replaceChildren();
+            art.setAttribute('viewBox', `0 0 ${state.w} ${state.h}`);
+            drawnLevel = state.level;
+            const frameRails = add(art, 'g', {});
+            const course = add(art, 'g', {});
+            drawers = Array.from({ length: 3 }, () => {
+              const tray = add(course, 'g', {});
+              return { tray, metal: add(tray, 'g', {}), view: add(tray, 'g', {}), joints: add(tray, 'g', {}) };
+            });
+            for (const r of state.rockers) {
+              const { metal, joints } = drawers[r.tier];
+              const k = state.size * 0.33;
+              add(metal, 'path', { d: `M${r.pivot} ${r.level} l${k} ${k * 1.45} h${-2 * k}Z`, fill: iron });
+              pin(joints, r.pivot, r.level, 3.2, '#e4b457');
+            }
+            const pad = state.pad,
+              springY = (pad.base[1] + pad.base[3]) / 2 + 20;
+            const foot = (pad.x1 + pad.x2) / 2;
+            const metal = drawers[pad.tier].metal;
+            stroke(metal, `M${foot - 13} ${springY + 2}h26`, iron, 3);
+            pistons = stroke(metal, '', iron, 2.25);
+            // A few wall-mounted brackets make the fixed shelves distinct from moving blades.
+            for (const r of state.rails.filter(r =>
+              ['west-catch', 'west-elbow', 'side-pocket', 'spring-approach'].includes(r.id)
+            )) {
+              const first = r.x1 === state.left || r.x1 === state.right;
+              const x = first ? r.x1 : r.x2,
+                y = first ? r.y1 : r.y2;
+              const side = x === state.left ? 1 : -1;
+              stroke(drawers[r.tier].metal, `M${x} ${y + 13}l${side * 19} -12`, steel, 2.2);
+            }
+            blades = state.rails.map(r => {
+              const view = drawers[r.tier]?.view || frameRails;
+              if (r.kind === 'peg') {
+                const bumper = pin(view, r.cx, r.cy, r.radius, '#e7b548');
+                add(view, 'circle', { cx: r.cx, cy: r.cy, r: 1.5, fill: iron });
+                return bumper;
+              }
+              const paint = r.kind === 'spring' ? red : iron;
+              const path = stroke(view, '', paint, r.width);
+              path.setAttribute('stroke-linecap', 'butt');
+              path.setAttribute('d', `M${r.x1} ${r.y1}L${r.x2} ${r.y2}`);
+              return path;
+            });
+            const players = add(art, 'g', {});
+            const machines = add(art, 'g', {});
+            mills = state.chippers.map(mill => drawChipper(machines, mill));
+            const scraps = add(art, 'g', {});
+            cast = state.bodies.map(b => {
+              const root = add(players, 'g', { 'data-letter': b.letter });
+              const [left, right, color] = legs[b.letter];
+              const shoes = [left, right].map(() => stroke(root, '', color, 5.8));
+              const face = add(root, 'g', {});
+              glyphBuilders[b.letter](face);
+              const inks = [...face.children]
+                .map(n => n.getAttribute('fill'))
+                .filter(fill => fill && !fill.startsWith('var('));
+              const chips = Array.from({ length: 7 }, (_, i) =>
+                add(scraps, 'path', {
+                  d: i % 2 ? 'M-.08 -.05 h.17 l-.04 .10 h-.13 Z' : 'M-.09 .05 l.07 -.15 .10 .08 Z',
+                  fill: inks[i % inks.length] || color,
+                  visibility: 'hidden',
+                })
+              );
+              return { root, face, shoes, chips };
+            });
           }
 
-          function applyTeeter(angle) {
-            world.teeterAngle = angle;
-            const half = world.ledge * 0.5;
-            const dx = Math.cos(angle) * half;
-            const dy = Math.sin(angle) * half;
-            rulePath.setAttribute(
+          function draw() {
+            const s = state;
+            if (drawnLevel !== s.level) build();
+            for (const [i, { tray }] of drawers.entries()) {
+              const changing = s.laps > 0 && s.hold > 0 && s.hold < 160;
+              if (changing) {
+                const t = s.hold < 80 ? (s.hold - 12 * i) / 48 : 1 - (s.hold - 80 - 12 * i) / 48;
+                const u = Math.max(0, Math.min(1, t));
+                const dx = (i === 1 ? -1 : 1) * s.w * u * u * (3 - 2 * u);
+                tray.setAttribute('transform', `translate(${dx} 0)`);
+              } else if (tray.hasAttribute('transform')) tray.removeAttribute('transform');
+            }
+            for (let i = 0; i < s.rails.length; i++) {
+              const r = s.rails[i];
+              if (r.kind === 'rocker' || r.kind === 'spring') {
+                blades[i].setAttribute('d', `M${r.x1} ${r.y1}L${r.x2} ${r.y2}`);
+              }
+            }
+            const x = s.pad.cx,
+              y = (s.pad.base[1] + s.pad.base[3]) / 2,
+              top = s.pad.cy;
+            const height = y + 20 - top;
+            pistons.setAttribute('stroke', s.springArmed ? iron : steel);
+            pistons.setAttribute(
               'd',
-              `M${(world.ledgeCenter - dx).toFixed(1)} ${(world.groundY - dy).toFixed(1)} ` +
-              `L${(world.ledgeCenter + dx).toFixed(1)} ${(world.groundY + dy).toFixed(1)}`
+              `M${x} ${top} l-6 ${height * 0.18} 12 ${height * 0.23} -12 ${height * 0.23} 12 ${
+                height * 0.22
+              } -6 ${height * 0.14}`
             );
 
-            const fulcrumWidth = clamp(world.size * 0.62, 28, 54);
-            const fulcrumHeight = clamp(world.size * 0.48, 24, 44);
-            const top = world.groundY + 4;
-            fulcrumPath.setAttribute(
-              'd',
-              `M${world.ledgeCenter.toFixed(1)} ${top.toFixed(1)} ` +
-              `L${(world.ledgeCenter + fulcrumWidth * 0.5).toFixed(1)} ${(top + fulcrumHeight).toFixed(1)} ` +
-              `L${(world.ledgeCenter - fulcrumWidth * 0.5).toFixed(1)} ${(top + fulcrumHeight).toFixed(1)} Z`
-            );
-          }
-
-          // Where the standing letters put their weight, as a share of the arm:
-          // -1 is the whole word bearing down on the left tip, +1 on the right.
-          // Each letter pulls with its own mass — how much ink its glyph is
-          // drawn from — so a heavy E out at the tip outweighs a light A, and
-          // the weight sits under the glyph's own balance point rather than the
-          // middle of its box.
-          function teeterBalance() {
-            const half = world.ledge * 0.5;
-            let load = 0;
-            let carried = 0;
-            for (const body of bodies) {
-              if (body.gone || body.dropping || !body.active) continue;
-              // An airborne letter has momentum, but no weight on the plank
-              // until the instant it makes contact.
-              if (phase === 'falling' && !body.grounded) continue;
-              // A letter already past the end presses on nothing.
-              if (!Number.isFinite(groundAt(body.x))) continue;
-              const centre =
-                body.x +
-                (Math.cos(body.angle) * body.balance - Math.sin(body.angle) * body.rise) *
-                  body.size;
-              load += body.mass * clamp((centre - world.ledgeCenter) / half, -1, 1);
-              carried += body.mass;
+            for (const [i, mill] of s.chippers.entries()) {
+              const since = (s.tick - mill.lastBite) * sim.DT;
+              const turn = s.tick * 0.72 + 135 * (1 - Math.exp(-8 * since));
+              mills[i][0].setAttribute('transform', `rotate(${turn})`);
+              mills[i][1].setAttribute('transform', `rotate(${22.5 - turn})`);
             }
-            return carried ? load / carried : 0;
-          }
-
-          function applyTeeterImpact(body, normalSpeed) {
-            if (motion.matches || normalSpeed < TEETER_IMPACT_MIN_SPEED) return;
-
-            const half = world.ledge * 0.5;
-            const centre =
-              body.x +
-              (Math.cos(body.angle) * body.balance - Math.sin(body.angle) * body.rise) *
-                body.size;
-            const arm = clamp((centre - world.ledgeCenter) / half, -1, 1);
-            const momentum = (body.mass * normalSpeed) / Math.max(body.size, 1);
-            teeterVelocity = clamp(
-              teeterVelocity + arm * momentum * TEETER_IMPACT_TRANSFER,
-              -TEETER_MAX_VELOCITY,
-              TEETER_MAX_VELOCITY
-            );
-          }
-
-          function updateTeeter(step) {
-            if (motion.matches) {
-              teeterVelocity = 0;
-              applyTeeter(0);
-              return;
-            }
-            const target =
-              clamp(teeterBalance() * TEETER_LEVERAGE, -1, 1) * TEETER_MAX_ANGLE;
-            teeterVelocity += (target - world.teeterAngle) * TEETER_STIFFNESS * step;
-            teeterVelocity *= Math.pow(TEETER_DAMPING, step * 60);
-            applyTeeter(clamp(
-              world.teeterAngle + teeterVelocity * step,
-              -TEETER_MAX_ANGLE,
-              TEETER_MAX_ANGLE
-            ));
-          }
-
-          function addWalkerLegs(svg, letter) {
-            const group = el('g', { class: 'walker-legs', 'aria-hidden': 'true' });
-            const anchors = LEG_ANCHORS[letter] || [34, 66];
-            const colors = LEG_COLORS[letter] || [C.ink, C.ink];
-            const makeLeg = (anchor, side, color) => {
-              const legGroup = el('g', { class: `walker-leg walker-leg--${side}` });
-              const limb = el('path', {
-                d:
-                  `M${anchor} 87 C${anchor - 4} 93 ${anchor + 4} 103 ${anchor} 109 ` +
-                  `Q${anchor + (side === 'left' ? -3 : 3)} 111 ` +
-                  `${anchor + (side === 'left' ? -9 : 9)} 109`,
-                fill: 'none',
-                stroke: color,
-                'stroke-width': 6.5,
-                'stroke-linecap': 'round',
-                'stroke-linejoin': 'round',
-              });
-              legGroup.append(limb);
-              return { group: legGroup, limb, anchor, side };
-            };
-            const left = makeLeg(anchors[0], 'left', colors[0]);
-            const right = makeLeg(anchors[1], 'right', colors[1]);
-            group.style.opacity = '0';
-            group.append(left.group, right.group);
-            svg.append(group);
-            return { group, left, right };
-          }
-
-          function makeFallingGlyph(letter, index) {
-            const svg = el('svg', {
-              class: 'falling-letter',
-              viewBox: '0 0 100 100',
-              'aria-hidden': 'true',
-            });
-            svg.style.setProperty('--body-size', `${world.size}px`);
-            svg.style.visibility = 'hidden';
-            svg.dataset.letter = letter;
-            svg.dataset.index = String(index);
-            const legs = addWalkerLegs(svg, letter);
-            glyphBuilders[letter](svg);
-            letterField.append(svg);
-            return { node: svg, legs };
-          }
-
-          function dropAway(body) {
-            body.gone = true;
-            body.active = false;
-            body.node.style.visibility = 'hidden';
-          }
-
-          function bodyExtent(body) {
-            const turn = Math.abs(Math.cos(body.angle)) + Math.abs(Math.sin(body.angle));
-            return body.size * 0.4 * turn;
-          }
-
-          function renderBody(body) {
-            body.node.style.transform =
-              `translate3d(${body.x - body.size * 0.5}px, ${body.y - body.size * 0.5}px, 0) ` +
-              `rotate(${body.angle}rad)`;
-          }
-
-          function setLegGrowth(body, amount) {
-            const growth = clamp(amount, 0, 1);
-            body.legs.style.opacity = String(growth);
-            body.legs.setAttribute(
-              'transform',
-              `translate(0 87) scale(1 ${growth}) translate(0 -87)`
-            );
-          }
-
-          function setGait(body, gait) {
-            const poseLeg = (leg, phaseOffset) => {
-              const step = gait + phaseOffset;
-              const lift = Math.max(0, Math.sin(step)) * 6.5;
-              const swing = Math.sin(step) * 11 * body.runDirection;
-              const sideBias = leg.side === 'left' ? -1 : 1;
-              const bow = Math.cos(step) * 7 * body.runDirection + sideBias * 1.5;
-              const ankleX = leg.anchor + swing;
-              const ankleY = 109 - lift + Math.cos(step) * 0.8;
-              const toeX = ankleX + body.runDirection * (8.5 + Math.cos(step) * 1.5);
-              const upperControlX = leg.anchor + bow + swing * 0.08;
-              const lowerControlX = ankleX + bow * 0.55 - swing * 0.12;
-              const lowerControlY = 102 - lift * 0.32;
-              const toeControlX = ankleX + body.runDirection * 3.5;
-              const toeControlY = ankleY + 1.2;
-              leg.limb.setAttribute(
-                'd',
-                `M${leg.anchor} 87 C${upperControlX} 93 ${lowerControlX} ${lowerControlY} ` +
-                `${ankleX} ${ankleY} Q${toeControlX} ${toeControlY} ${toeX} ${ankleY}`
+            for (const b of s.bodies) {
+              const v = cast[b.i],
+                chewing = b.mode === 'chipping';
+              const age = (s.tick - b.biteTick) * sim.DT;
+              const mill = s.chippers[b.exit];
+              const swallowed = chewing && age > 0.22;
+              const still = motion.matches;
+              v.root.setAttribute(
+                'visibility',
+                (b.mode === 'queued' && !still) || swallowed ? 'hidden' : 'visible'
               );
-            };
-
-            poseLeg(body.leftLeg, 0);
-            poseLeg(body.rightLeg, Math.PI);
-          }
-
-          function placeReducedMotionWord() {
-            const spacing = world.ledge / WORD.length;
-            const size = Math.min(world.size, spacing / 0.86);
-            bodies.forEach((body, index) => {
-              body.size = size;
-              body.radius = body.size * 0.36;
-              body.active = true;
-              body.onConveyor = false;
-              body.angle = 0;
-              body.x = world.ledgeLeft + spacing * (index + 0.5);
-              body.y = groundAt(body.x) - body.size * 0.62;
-              body.node.style.setProperty('--body-size', `${body.size}px`);
-              body.node.style.visibility = 'visible';
-              body.node.style.willChange = 'auto';
-              setLegGrowth(body, 1);
-              setGait(body, index % 2 ? 0.18 : -0.18);
-              renderBody(body);
-            });
-          }
-
-          function resetWorld() {
-            cancelAnimationFrame(animationFrame);
-            animationFrame = 0;
-            lastTime = 0;
-            settledFrames = 0;
-            phase = 'falling';
-            phaseStarted = 0;
-            letterField.replaceChildren();
-            measureWorld();
-
-            const start = performance.now() + 120;
-            const feedInterval = Math.max(
-              360,
-              (world.size * 0.9 * 1000) / world.conveyor.speed
-            );
-            emptyAt = 0;
-            teeterVelocity = 0;
-            applyTeeter(0);
-            fallStartedAt = start;
-            bodies = WORD.map((letter, index) => {
-              const size = world.size;
-              const parts = makeFallingGlyph(letter, index);
-              const weighed = GLYPHS[letter] || { mass: 1, balance: 0, rise: 0 };
-              return {
-                index,
-                letter,
-                node: parts.node,
-                legs: parts.legs.group,
-                leftLeg: parts.legs.left,
-                rightLeg: parts.legs.right,
-                size,
-                radius: size * 0.36,
-                mass: weighed.mass,
-                balance: weighed.balance,
-                rise: weighed.rise,
-                // How well this one keeps its footing on this drop.
-                grip: 0.42 + Math.random() * 0.58,
-                x: world.conveyor.left - size * 0.55,
-                y: world.conveyor.y - size * 0.4,
-                vx: 0,
-                vy: 0,
-                angle: 0,
-                angularVelocity: 0,
-                bornAt: start + dropRank(index) * feedInterval,
-                // Low restitution gives each landing a readable thud instead
-                // of sending the glyph back into a long series of hops.
-                bounce: 0.16 + (index % 4) * 0.01,
-                runDirection: index % 2 ? 1 : -1,
-                runSpeed: size * (0.55 + (index % 4) * 0.09),
-                slideVx: 0,
-                cadence: 7.4 + (index % 3) * 0.8,
-                standX: 0,
-                standY: 0,
-                standAngle: 0,
-                footY: 0,
-                active: false,
-                onConveyor: true,
-                grounded: false,
-                stepping: 0,
-                dropping: false,
-                droppedAt: 0,
-                gone: false,
-              };
-            });
-
-            if (motion.matches) {
-              placeReducedMotionWord();
-            } else {
-              animationFrame = requestAnimationFrame(tick);
-            }
-          }
-
-          function resolveBounds(body) {
-            const extent = bodyExtent(body);
-            const left = world.inset;
-            const right = world.width - world.inset;
-
-            if (body.x - extent < left) {
-              body.x = left + extent;
-              if (body.vx < 0) body.vx = -body.vx * 0.58;
-              body.angularVelocity += body.vy / body.size * 0.025;
-            } else if (body.x + extent > right) {
-              body.x = right - extent;
-              if (body.vx > 0) body.vx = -body.vx * 0.58;
-              body.angularVelocity -= body.vy / body.size * 0.025;
-            }
-
-          }
-
-          function resolveGround(body) {
-            const extent = bodyExtent(body);
-            const top = groundAt(body.x);
-            if (!Number.isFinite(top)) return;
-            if (body.y - top >= extent * 0.9 || body.y + extent <= top) return;
-
-            const normalSpeed =
-              body.vy * Math.cos(world.teeterAngle) -
-              body.vx * Math.sin(world.teeterAngle);
-            body.y = top - extent;
-            body.grounded = true;
-            applyTeeterImpact(body, normalSpeed);
-            if (body.vy > 34) {
-              body.vy = -body.vy * body.bounce * (1.25 - body.mass * 0.25);
-              body.angularVelocity += (body.vx / body.size) * 0.035;
-            } else if (body.vy > 0) {
-              body.vy = 0;
-            }
-            body.vx *= 0.72 + body.grip * 0.2;
-            body.angularVelocity *= 0.86 - body.grip * 0.1;
-          }
-
-          // A grounded letter balances on whatever is still under it: the ink
-          // has to hang past the last supported point before it goes over.
-          function tipOverEdge(body, step) {
-            if (!body.grounded) return;
-            const extent = bodyExtent(body);
-            const here = groundAt(body.x);
-            if (!Number.isFinite(here)) return;
-
-            const carry = side => {
-              let reach = 0;
-              for (let out = 0.25; out <= 1.0001; out += 0.25) {
-                const beyond = groundAt(body.x + side * extent * out);
-                if (!Number.isFinite(beyond) || beyond - here > extent * 0.45) break;
-                reach = extent * out;
+              if (chewing || v.chipsActive) {
+                drawChips(b, v.chips, mill, age);
+                v.chipsActive = chewing;
               }
-              return reach;
-            };
-
-            // Where the letter's own ink balances, swung round by its rotation.
-            const lean =
-              Math.cos(body.angle) * body.balance - Math.sin(body.angle) * body.rise;
-            const centre = body.x + lean * body.size;
-            const overRight = centre - (body.x + carry(1));
-            const overLeft = body.x - carry(-1) - centre;
-            if (overRight <= 0 && overLeft <= 0) return;
-
-            const direction = overRight > overLeft ? 1 : -1;
-            const hang = clamp(Math.max(overRight, overLeft) / (extent * 0.9), 0, 1.4);
-            // Heavy, top-heavy letters go over sooner; grip holds them a little longer.
-            const topple =
-              (hang * body.mass * (1 + body.rise * 0.8)) / (0.55 + body.grip * 0.65);
-            body.vx += direction * topple * body.size * 2.2 * step;
-            body.angularVelocity += direction * topple * 6 * step;
-          }
-
-          function resolveSpinners(body) {
-            if (body.droppedAt && performance.now() - body.droppedAt > 3000) return;
-            const radius = bodyExtent(body);
-            for (const spinner of world.spinners) {
-              const along = clamp(
-                (body.x - spinner.x) * spinner.cos +
-                  (body.y - spinner.y) * spinner.sin,
-                -spinner.half,
-                spinner.half
+              const running = b.mode === 'maze';
+              const stride = running ? (b.support ? Math.min(1, Math.abs(b.vx) / 45) : 0.72) : 0;
+              for (let i = 0; i < 2; i++) {
+                v.shoes[i].setAttribute('visibility', b.growth > 0 ? 'visible' : 'hidden');
+                v.shoes[i].setAttribute('transform', `translate(0 86) scale(1 ${b.growth}) translate(0 -86)`);
+                const a = legs[b.letter][i],
+                  phase = b.stride + i * Math.PI;
+                const swing = Math.sin(phase),
+                  lift = Math.max(0, Math.cos(phase));
+                const toe = a + b.facing * swing * 13 * stride;
+                const ankle = 105 - lift * 13 * stride;
+                const knee = a + b.facing * (7 + 9 * swing) * stride;
+                v.shoes[i].setAttribute('d', `M${a} 86 Q${knee} 94 ${toe} ${ankle} l${b.facing * 5} 0`);
+              }
+              const lean = b.lean * 30 + (running ? b.facing * stride * 2.5 : 0);
+              v.face.setAttribute('transform', `translate(0 86) skewX(${-lean}) translate(0 -86)`);
+              let x = still ? b.slot : b.x,
+                y = still ? s.rackY - b.hh - 2 : b.y,
+                turn = 0;
+              if (chewing) {
+                const feed = Math.min(1, age / 0.22);
+                x += (mill.x - x) * feed;
+                y += (mill.drum + s.size * 0.61 - y) * feed;
+                turn = Math.sin(feed * Math.PI * 5) * 8 * (1 - feed);
+              } else if (b.mode === 'loading') {
+                turn = Math.max(-10, Math.min(10, b.vx * 0.34));
+              }
+              v.root.setAttribute(
+                'transform',
+                `translate(${x} ${y}) rotate(${turn}) scale(${s.size / 100}) translate(-50 ${
+                  -50 - 4 * b.growth
+                })`
               );
-              const contactX = spinner.x + along * spinner.cos;
-              const contactY = spinner.y + along * spinner.sin;
-              const ox = body.x - contactX;
-              const oy = body.y - contactY;
-              const distance = Math.hypot(ox, oy) || 0.001;
-              if (distance >= radius) continue;
-
-              const nx = ox / distance;
-              const ny = oy / distance;
-              body.x += nx * (radius - distance);
-              body.y += ny * (radius - distance);
-
-              const surfaceVx = -spinner.angularVelocity * along * spinner.sin;
-              const surfaceVy = spinner.angularVelocity * along * spinner.cos;
-              const relativeX = body.vx - surfaceVx;
-              const relativeY = body.vy - surfaceVy;
-              const normalSpeed = relativeX * nx + relativeY * ny;
-              if (normalSpeed >= 0) continue;
-
-              const restitution = body.bounce + 0.14;
-              const rotationalArm =
-                along * (spinner.cos * ny - spinner.sin * nx);
-              const impulse =
-                (-(1 + restitution) * normalSpeed) /
-                (1 / body.mass + (rotationalArm * rotationalArm) / spinner.inertia);
-              body.vx += (impulse / body.mass) * nx;
-              body.vy += (impulse / body.mass) * ny;
-              spinner.angularVelocity = clamp(
-                spinner.angularVelocity - (impulse * rotationalArm) / spinner.inertia,
-                -SPINNER_MAX_VELOCITY,
-                SPINNER_MAX_VELOCITY
-              );
-
-              const tx = -ny;
-              const ty = nx;
-              const tangentSpeed = relativeX * tx + relativeY * ty;
-              body.vx -= tangentSpeed * 0.07 * tx;
-              body.vy -= tangentSpeed * 0.07 * ty;
-              body.angularVelocity += (tangentSpeed / body.size) * 0.3;
             }
-          }
-
-          function resolvePair(a, b) {
-            if (a.onConveyor || b.onConveyor) return;
-            const dx = b.x - a.x;
-            const dy = b.y - a.y;
-            const minimum = a.radius + b.radius;
-            const distanceSquared = dx * dx + dy * dy;
-            if (distanceSquared >= minimum * minimum) return;
-
-            const distance = Math.sqrt(distanceSquared) || 0.001;
-            const nx = dx / distance;
-            const ny = dy / distance;
-            const overlap = minimum - distance + 0.04;
-            const share = b.mass / (a.mass + b.mass);
-            a.x -= nx * overlap * share;
-            a.y -= ny * overlap * share;
-            b.x += nx * overlap * (1 - share);
-            b.y += ny * overlap * (1 - share);
-
-            const relativeX = b.vx - a.vx;
-            const relativeY = b.vy - a.vy;
-            const normalSpeed = relativeX * nx + relativeY * ny;
-            if (normalSpeed >= 0) return;
-
-            const impulse = (-(1 + 0.28) * normalSpeed) / (1 / a.mass + 1 / b.mass);
-            a.vx -= (impulse / a.mass) * nx;
-            a.vy -= (impulse / a.mass) * ny;
-            b.vx += (impulse / b.mass) * nx;
-            b.vy += (impulse / b.mass) * ny;
-
-            const tx = -ny;
-            const ty = nx;
-            const tangentSpeed = relativeX * tx + relativeY * ty;
-            const grab = (a.grip + b.grip) * 0.5;
-            const friction = clamp(
-              -tangentSpeed * 0.12 * grab,
-              -Math.abs(impulse) * 0.2,
-              Math.abs(impulse) * 0.2
-            );
-            a.vx -= (friction / a.mass) * tx;
-            a.vy -= (friction / a.mass) * ty;
-            b.vx += (friction / b.mass) * tx;
-            b.vy += (friction / b.mass) * ty;
-            a.angularVelocity -= (friction / (a.size * a.mass)) * 0.14;
-            b.angularVelocity += (friction / (b.size * b.mass)) * 0.14;
-          }
-
-          function simulate(step) {
-            const gravity = clamp(world.height * 1.35, 760, 1400);
-            updateSpinners(step);
-            resolveTeeterSpinnerCollisions();
-
-            for (const body of bodies) {
-              if (!body.active) continue;
-              body.grounded = false;
-
-              if (body.onConveyor) {
-                body.x += world.conveyor.speed * step;
-                body.y = world.conveyor.y - bodyExtent(body);
-                body.vx = world.conveyor.speed;
-                body.vy = 0;
-                body.angle *= Math.pow(0.7, step * 60);
-                body.angularVelocity = 0;
-                if (body.x < world.conveyor.right) continue;
-
-                body.onConveyor = false;
-                body.x = world.conveyor.right;
-                body.vx = world.conveyor.speed * (0.42 + body.grip * 0.12);
-                body.vy = world.size * 0.18;
-                body.angularVelocity = toss() * 0.45;
-              }
-
-              body.vy = Math.min(body.vy + gravity * step, world.height * 1.25);
-              body.x += body.vx * step;
-              body.y += body.vy * step;
-              body.angle += body.angularVelocity * step;
-              body.vx *= 0.999;
-              body.angularVelocity *= 0.998;
-              resolveBounds(body);
-              resolveGround(body);
-              if (body.grounded) {
-                // A letter lying on the plank slides by however little it grips.
-                const slack = 1.5 - body.grip;
-                body.vx += gravity * Math.sin(world.teeterAngle) * 0.32 * slack * step;
-              }
-              resolveSpinners(body);
-              tipOverEdge(body, step);
-            }
-
-            for (let pass = 0; pass < 2; pass++) {
-              for (let i = 0; i < bodies.length; i++) {
-                if (!bodies[i].active) continue;
-                for (let j = i + 1; j < bodies.length; j++) {
-                  if (bodies[j].active) resolvePair(bodies[i], bodies[j]);
-                }
-              }
-              for (const body of bodies) {
-                if (!body.active) continue;
-                resolveBounds(body);
-                resolveGround(body);
-              }
-            }
-          }
-
-          function beginSprouting(now) {
-            phase = 'sprouting';
-            phaseStarted = now;
-            bodies.forEach(body => {
-              if (body.gone) return;
-              const top = groundAt(body.x);
-              if (!Number.isFinite(top) || top - body.y > body.size) {
-                startDropping(body, body.x < world.ledgeLeft ? -1 : 1);
-                return;
-              }
-              body.footY = top;
-              body.active = true;
-              body.node.style.visibility = 'visible';
-              body.vx = 0;
-              body.vy = 0;
-              body.slideVx = 0;
-              body.angularVelocity = 0;
-              body.standX = body.x;
-              body.standY = body.y;
-              body.standAngle = body.angle;
-              setLegGrowth(body, 0);
-              setGait(body, 0);
-            });
-          }
-
-          function updateSprouting(now) {
-            const progress = clamp((now - phaseStarted) / 720, 0, 1);
-            const eased = 1 - Math.pow(1 - progress, 4);
-
-            bodies.forEach(body => {
-              if (body.gone || body.dropping) return;
-              const surface = groundAt(body.x);
-              if (Number.isFinite(surface)) body.footY = surface;
-              const standingY = body.footY - body.size * 0.62;
-              body.angle = body.standAngle * (1 - eased);
-              body.y = body.standY + (standingY - body.standY) * eased;
-              setLegGrowth(body, eased);
-              renderBody(body);
-            });
-
-            if (progress >= 1) {
-              phase = 'running';
-              phaseStarted = now;
-            }
-          }
-
-          function startDropping(body, away) {
-            const slideVelocity = body.slideVx || 0;
-            body.dropping = true;
-            body.droppedAt = performance.now();
-            body.stepping = 0;
-            body.vx = slideVelocity + away * body.runSpeed * 0.35;
-            body.slideVx = 0;
-            body.vy = 0;
-            body.angularVelocity = away * 1.7;
-          }
-
-          function shovedOff(body) {
-            const top = groundAt(body.x);
-            if (Number.isFinite(top) && top - body.footY < body.size * 0.7) return;
-            startDropping(body, body.x < world.ledgeLeft ? -1 : 1);
-          }
-
-          function bumpDominos(body) {
-            const travel = body.runDirection * body.runSpeed + body.slideVx;
-            if (Math.abs(travel) < 1) return;
-
-            let closest = null;
-            let closestDistance = Infinity;
-            for (const domino of world.dominos) {
-              if (domino.active || domino.fallen) continue;
-              const toward = (domino.baseX - body.x) * travel;
-              if (toward < 0) continue;
-              const distance = Math.abs(domino.baseX - body.x);
-              if (
-                distance < body.radius + domino.width * 0.65 &&
-                Math.abs(domino.baseY - body.footY) < body.size * 0.24 &&
-                distance < closestDistance
-              ) {
-                closest = domino;
-                closestDistance = distance;
-              }
-            }
-
-            if (!closest) return;
-            tipDomino(closest, travel * body.mass);
-            const direction = Math.sign(travel);
-            body.slideVx -= direction * body.runSpeed * 0.46;
-            body.x -= direction * closest.width * 0.35;
-          }
-
-          function separateRunners() {
-            for (let i = 0; i < bodies.length; i++) {
-              for (let j = i + 1; j < bodies.length; j++) {
-                const a = bodies[i];
-                const b = bodies[j];
-                if (a.gone || b.gone || a.dropping || b.dropping) continue;
-                if (Math.abs(a.y - b.y) > a.size * 0.6) continue;
-                const dx = b.x - a.x;
-                const minimum = (a.radius + b.radius) * 0.94;
-                if (Math.abs(dx) >= minimum) continue;
-
-                const direction = dx === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dx);
-                const overlap = minimum - Math.abs(dx);
-                const share = b.mass / (a.mass + b.mass);
-                a.x -= direction * overlap * share;
-                b.x += direction * overlap * (1 - share);
-                a.runDirection = -direction;
-                b.runDirection = direction;
-                shovedOff(a);
-                shovedOff(b);
-              }
-            }
-          }
-
-          function updateRunners(step, now) {
-            const gravity = clamp(world.height * 1.35, 760, 1400);
-            let walking = 0;
-            for (const body of bodies) if (!body.gone && !body.dropping) walking += 1;
-            const stepOff = now - phaseStarted < PATROL_GRACE ? 0 : stepOffChance(walking);
-
-            for (const body of bodies) {
-              if (body.gone) continue;
-              const gait = ((now - phaseStarted) / 1000) * body.cadence + body.index * 0.73;
-
-              if (body.dropping) {
-                body.vy = Math.min(body.vy + gravity * step, world.height * 1.25);
-                body.x += body.vx * step;
-                body.y += body.vy * step;
-                body.angle += body.angularVelocity * step;
-                body.grounded = false;
-                resolveGround(body);
-                resolveSpinners(body);
-                setGait(body, gait);
-                if (body.grounded && body.vy <= 0) {
-                  // Caught by the stroke again: back on its feet.
-                  body.dropping = false;
-                  body.droppedAt = 0;
-                  body.stepping = 0;
-                  body.vx = 0;
-                  body.vy = 0;
-                  body.slideVx = 0;
-                  body.angularVelocity = 0;
-                  body.angle = 0;
-                  body.footY = groundAt(body.x);
-                } else if (body.y - bodyExtent(body) > world.height) {
-                  dropAway(body);
-                }
-                continue;
-              }
-
-              const here = groundAt(body.x);
-              if (!Number.isFinite(here)) {
-                // Walked off the end of the stroke.
-                body.y = body.footY - body.size * 0.62;
-                startDropping(body, body.runDirection);
-                continue;
-              }
-
-              const look = body.size * 0.55;
-              const ahead = groundAt(body.x + body.runDirection * look);
-              const rise = here - (Number.isFinite(ahead) ? ahead : here + body.size * 4);
-
-              if (body.stepping && body.stepping !== body.runDirection) body.stepping = 0;
-              if (!body.stepping) {
-                if (rise < -body.size * 0.7) {
-                  // The stroke falls away ahead: turn back, or walk off it.
-                  if (Math.random() < stepOff) body.stepping = body.runDirection;
-                  else body.runDirection = -body.runDirection;
-                } else if (rise > body.size * 0.55) {
-                  // Too steep to climb.
-                  body.runDirection = -body.runDirection;
-                }
-              }
-
-              // Grip is what a letter keeps of the slope: a sure-footed one
-              // holds its line, a poor one is carried away down the plank.
-              const slack = 1.5 - body.grip;
-              body.slideVx += gravity * Math.sin(world.teeterAngle) * 0.5 * slack * step;
-              body.slideVx *= Math.pow(0.955 + body.grip * 0.04, step * 60);
-              body.slideVx = clamp(
-                body.slideVx,
-                -body.runSpeed * 2.4 * slack,
-                body.runSpeed * 2.4 * slack
-              );
-              body.x += (body.runDirection * body.runSpeed + body.slideVx) * step;
-              const surface = groundAt(body.x);
-              if (!Number.isFinite(surface)) {
-                startDropping(body, body.runDirection);
-                continue;
-              }
-              body.footY = surface;
-
-              // Keep the feet on the plank while the whole body follows its angle.
-              const reach = body.size * 0.4;
-              const behind = groundAt(body.x - reach);
-              const front = groundAt(body.x + reach);
-              const tilt =
-                (Number.isFinite(behind) ? behind : surface) -
-                (Number.isFinite(front) ? front : surface);
-              if (Math.abs(tilt) > body.size * (0.85 + body.grip * 0.85)) {
-                startDropping(body, tilt > 0 ? 1 : -1);
-                continue;
-              }
-              body.y = body.footY - body.size * 0.62 - Math.abs(Math.sin(gait * 2)) * body.size * 0.022;
-              body.angle = Math.sin(gait) * 0.035 * body.runDirection + world.teeterAngle * 0.78;
-              bumpDominos(body);
-              setLegGrowth(body, 1);
-              setGait(body, gait);
-            }
-
-            separateRunners();
-            for (const body of bodies) if (!body.gone) renderBody(body);
           }
 
           function tick(now) {
-            if (!lastTime) lastTime = now;
-            const elapsed = Math.min((now - lastTime) / 1000, 0.034);
-            lastTime = now;
-            const physicsSteps = 3;
-
-            // Once the walkers are up, advance both rotating systems in small
-            // steps so fast bar-to-bar contacts cannot slip between frames.
-            if (phase !== 'falling') {
-              for (let step = 0; step < physicsSteps; step++) {
-                updateSpinners(elapsed / physicsSteps);
-                updateTeeter(elapsed / physicsSteps);
-                resolveTeeterSpinnerCollisions();
-                updateDominos(elapsed / physicsSteps);
-              }
+            if (previous !== null) bank += Math.min(0.2, (now - previous) / 1000);
+            previous = now;
+            while (bank + 1e-10 >= sim.DT) {
+              for (const input of inputs) sim.poke(state, input.x, input.y);
+              inputs.length = 0;
+              sim.step(state);
+              bank -= sim.DT;
             }
-
-            if (phase === 'falling') {
-              for (const body of bodies) {
-                if (!body.active && !body.gone && now >= body.bornAt) {
-                  body.active = true;
-                  body.node.style.visibility = 'visible';
-                }
-              }
-
-              // Resolve each letter contact before moving the beam so landing
-              // momentum changes its angle within the same rendered frame.
-              for (let step = 0; step < physicsSteps; step++) {
-                simulate(elapsed / physicsSteps);
-                updateTeeter(elapsed / physicsSteps);
-                updateDominos(elapsed / physicsSteps);
-              }
-
-              let totalMotion = 0;
-              let standing = 0;
-              let pending = false;
-              for (const body of bodies) {
-                if (body.gone) continue;
-                if (body.active) {
-                  if (body.y - bodyExtent(body) > world.height) {
-                    dropAway(body);
-                    continue;
-                  }
-                  renderBody(body);
-                  standing += 1;
-                  totalMotion += Math.abs(body.vx) + Math.abs(body.vy) + Math.abs(body.angularVelocity * body.size);
-                } else {
-                  standing += 1;
-                  pending = true;
-                }
-              }
-
-              if (!pending && totalMotion < standing * 4.5) settledFrames += 1;
-              else settledFrames = 0;
-
-              if (
-                standing &&
-                !pending &&
-                (settledFrames > 60 || now - fallStartedAt > MAX_FEED_AND_SETTLE_TIME)
-              ) {
-                beginSprouting(now);
-              }
-            } else if (phase === 'sprouting') {
-              updateSprouting(now);
-            } else {
-              updateRunners(elapsed, now);
-            }
-
-            if (bodies.every(body => body.gone)) {
-              if (!emptyAt) emptyAt = now;
-              else if (now - emptyAt > 900) {
-                resetWorld();
-                return;
-              }
-            } else {
-              emptyAt = 0;
-            }
-
-            animationFrame = requestAnimationFrame(tick);
+            draw();
+            frame = requestAnimationFrame(tick);
           }
 
-          function scheduleResize() {
-            cancelAnimationFrame(resizeFrame);
-            resizeFrame = requestAnimationFrame(resetWorld);
+          function playback() {
+            cancelAnimationFrame(frame);
+            previous = null;
+            if (!motion.matches && !document.hidden && visible) frame = requestAnimationFrame(tick);
           }
 
-          stage.addEventListener('pointerdown', resetWorld);
+          const aspect = () => (stage.clientWidth || innerWidth) / (stage.clientHeight || innerHeight);
+          function reset() {
+            const ratio = aspect();
+            state = sim.create(ratio < 0.94, replaySeed, ratio);
+            bank = 0;
+            inputs.length = 0;
+            build();
+            draw();
+            playback();
+          }
+          stage.addEventListener('pointerdown', event => {
+            if (motion.matches) return;
+            const point = art.createSVGPoint();
+            point.x = event.clientX;
+            point.y = event.clientY;
+            const matrix = art.getScreenCTM();
+            if (matrix) inputs.push(point.matrixTransform(matrix.inverse()));
+          });
           stage.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
+            if (
+              event.key.toLowerCase() === 'n' &&
+              !event.repeat &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey
+            ) {
               event.preventDefault();
-              resetWorld();
+              replaySeed = (Math.imul(replaySeed, 1664525) + 1013904223) >>> 0;
+              reset();
+            } else if (event.key === 'Enter' || event.key === ' ' || event.key.toLowerCase() === 'r') {
+              event.preventDefault();
+              reset();
             }
           });
-          addEventListener('resize', scheduleResize);
-          if (motion.addEventListener) motion.addEventListener('change', resetWorld);
-          else motion.addListener(resetWorld);
-
-          resetWorld();
+          addEventListener('resize', () => {
+            const resized = sim.resize(state, aspect());
+            if (resized === state) return;
+            state = resized;
+            build();
+            draw();
+          });
+          document.addEventListener('visibilitychange', playback);
+          if (motion.addEventListener) motion.addEventListener('change', reset);
+          else motion.addListener(reset);
+          if ('IntersectionObserver' in window) {
+            new IntersectionObserver(([entry]) => {
+              visible = entry.isIntersecting;
+              playback();
+            }).observe(stage);
+          }
+          reset();
         }
 
         if (DEBUG_MODE) showDebugCatalog();
-        else startPhysics();
+        else startMachine();
       })();
     </script>
   </body>
