@@ -8,12 +8,14 @@ Runners take surprise jumps from shelves, tilting balances and occasionally
 each other. The red spring throws one runner across the shaft, then winds
 back up over two and a half seconds. Other runners can cross it as it reloads.
 
-Three woodchippers sit along the bottom edge. Their exposed cutters scatter
-colored chips. The same letter drops whole and legless from above the screen
-and lands in its place in the word. When all ten are back, the ramps shorten,
-shift in sequence, and extend into the next course beneath the word. The side
-walls meet the browser edges and the chippers stay flush with the bottom
-as the window changes shape.
+The word lands just under a quarter of the way down the frame. The course
+changes from long switchbacks to twin wells, a diagonal causeway, or a field of
+stepping stones. Each seed chooses the starting layout, order, and variations.
+After twelve seconds the rails begin retracting from the top down, releasing
+stragglers. They telescope into the next layout while the word rests.
+
+Letters walk through either side gate or fall through one of five gaps in the
+floor. Once a letter clears the screen it returns legless from above.
 
 Tap a letter to shove it. Tap open space to swing the nearest balance.
 Press N on the focused stage for a fresh maze immediately. R, Enter or Space

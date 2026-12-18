@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f2f1e9" />
     <meta
       name="description"
-      content="Bare letters fall into HYPERMEDIA, sprout legs, and run through a maze of spinning balances. Three woodchippers along the bottom recycle them overhead."
+      content="HYPERMEDIA gathers on a low shelf, sprouts legs, and runs through four changing courses. Five floor openings and two side gates return the letters to the top."
     />
     <title>Hypermedia Title 01 · Hypermedia Club</title>
     <style>
@@ -270,7 +270,7 @@
       id="stage"
       class="stage"
       tabindex="0"
-      aria-label="HYPERMEDIA. Bare letters drop from above to spell the word, then sprout legs and run. Runners jump across spinning balances and a recharging spring flings them toward three woodchippers. The tracks telescope into their next positions while the word rests. Tap a letter to shove it or tap a balance to spin it. Press N for a new maze or R, Space or Enter to replay."
+      aria-label="HYPERMEDIA. Bare letters drop from above to spell the word, then sprout legs and run. Runners jump across spinning balances and a recharging spring sends them toward five floor openings and two side gates. The tracks telescope into their next positions while the word rests. Tap a letter to shove it or tap a balance to spin it. Press N for a new maze or R, Space or Enter to replay."
     >
       <h1 class="sr-only">Hypermedia</h1>
       <svg id="machine" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
@@ -291,7 +291,7 @@
       </section>
     </main>
 
-    <script src="maze.js?v=20261219"></script>
+    <script src="maze.js?v=seven-exits"></script>
     <script>
       (() => {
         'use strict';
@@ -627,7 +627,7 @@
             I: [34, 66, '#68bd67'],
             A: [24, 76, C.blue],
           };
-          let state, cast, parts, mills, drawnLevel;
+          let state, cast, parts, drawnLevel;
           let previousCourse = new Map(),
             changeTick = -1000;
           const ease = t => {
@@ -666,89 +666,11 @@
             return add(parent, 'circle', { cx: x, cy: y, r, fill, stroke: iron, 'stroke-width': 1.65 });
           }
 
-          function drawChipper(group, mill) {
-            const k = state.size,
-              d = mill.direction;
-            const shop = add(group, 'g', {
-              transform: `translate(${mill.x} ${mill.drum}) scale(${k * d} ${k})`,
-            });
-            add(shop, 'path', {
-              d: 'M-.81 -.10 L.81 -.10 L.88 .55 L.56 .86 H-.53 L-.87 .52Z',
-              fill: '#d3a647',
-              stroke: iron,
-              'stroke-width': 0.09,
-            });
-            stroke(shop, 'M-.58 .82 l-.08 .20 M.54 .82 l.10 .20', iron, 0.11);
-            stroke(shop, 'M-.58 .18 h1.16', iron, 0.53);
-            const wheels = [-0.34, 0.34].map(x => {
-              const axle = add(shop, 'g', { transform: `translate(${x} .09)` });
-              const rotor = add(axle, 'g', {});
-              const teeth = [];
-              for (let i = 0; i < 8; i++) {
-                for (const [offset, radius] of [
-                  [0, 0.3],
-                  [0.4, 0.3],
-                  [0.48, 0.213],
-                ]) {
-                  const a = ((i + offset) * Math.PI) / 4;
-                  teeth.push(
-                    (i === 0 && offset === 0 ? 'M' : 'L') + Math.cos(a) * radius + ' ' + Math.sin(a) * radius
-                  );
-                }
-              }
-              add(rotor, 'path', { d: teeth.join(' ') + 'Z', fill: paper, stroke: iron, 'stroke-width': 0.045 });
-              add(rotor, 'circle', { r: 0.075, fill: iron });
-              return rotor;
-            });
-            stroke(shop, 'M-.39 .61 h.78', iron, 0.045);
-            return wheels;
-          }
-
-          function drawChips(body, parts, mill, age) {
-            // The teeth toss slivers directly out of the open housing.
-            const k = state.size,
-              d = mill.direction;
-            for (let i = 0; i < parts.length; i++) {
-              const t = age - 0.1 - i * 0.018;
-              const life = 0.34 + (i % 3) * 0.05;
-              const chip = parts[i];
-              if (t < 0 || t >= life) {
-                chip.setAttribute('visibility', 'hidden');
-                chip.removeAttribute('transform');
-                continue;
-              }
-              const vx = 3.1 + ((i * 5 + body.i) % 7) * 0.55;
-              const vy = 2.2 + ((i * 3 + body.i) % 5) * 0.66;
-              const x = mill.x + d * k * (0.24 + t * vx);
-              const y = mill.drum + k * (-0.15 - t * vy + 7 * t * t);
-              const scale = k * (1 - (t / life) ** 3);
-              chip.setAttribute('visibility', 'visible');
-              chip.setAttribute(
-                'transform',
-                `translate(${x} ${y}) rotate(${i * 41 + d * t * (280 + i * 29)}) scale(${scale})`
-              );
-            }
-          }
-
           function build() {
             art.replaceChildren();
             art.setAttribute('viewBox', `0 0 ${state.w} ${state.h}`);
             drawnLevel = state.level;
             const bed = add(art, 'g', {});
-            for (const mill of state.chippers) {
-              // Give the two cheeks of each hopper a folded edge at the throat.
-              for (const dir of [-1, 1]) {
-                const lip = mill.x + dir * mill.halfMouth;
-                const neck = mill.x + dir * mill.neck;
-                const edge = mill.x + (dir * state.w) / 6;
-                add(bed, 'path', {
-                  d: `M${edge} ${state.h - 91} L${lip} ${mill.lip} L${neck} ${mill.drum}
-                            L${neck + dir * state.size * 0.19} ${mill.drum}
-                            L${lip + dir * state.size * 0.13} ${mill.lip + state.size * 0.31} Z`,
-                  fill: '#c9cec0',
-                });
-              }
-            }
             parts = [];
             for (const r of state.rails) {
               if (r.tier === undefined) {
@@ -759,7 +681,13 @@
                     fill: '#b6bfae',
                   });
                 }
-                const frame = r.kind === 'wall' || r.kind === 'hopper';
+                if (r.id.startsWith('floor-')) {
+                  add(bed, 'path', {
+                    d: `M${r.x1} ${state.h}V${r.y1}L${r.x2} ${r.y2}V${state.h}Z`,
+                    fill: '#c2cabb',
+                  });
+                }
+                const frame = r.kind === 'wall' || r.kind === 'outlet';
                 stroke(
                   bed,
                   `M${r.x1} ${r.y1}L${r.x2} ${r.y2}`,
@@ -796,51 +724,29 @@
                 r.kind === 'spring' ? red : r.kind === 'rocker' ? '#42675f' : iron,
                 r.width * (r.kind === 'rocker' ? 1.2 : 0.83)
               );
-              if (r.kind === 'peg' || r.kind === 'rocker') {
-                const radius = r.kind === 'peg' ? r.radius : 3.4 * k;
+              if (r.kind === 'rocker') {
+                const radius = 3.4 * k;
                 pin(mount, 0, 0, radius, '#d3a556');
                 add(mount, 'circle', { r: radius * 0.25, fill: iron });
               }
               parts.push({ r, mount, blade, coil, cleat, wallEnd });
             }
             const players = add(art, 'g', {});
-            const machines = add(art, 'g', {});
-            mills = state.chippers.map(mill => drawChipper(machines, mill));
-            const scraps = add(art, 'g', {});
             cast = state.bodies.map(b => {
               const root = add(players, 'g', { 'data-letter': b.letter });
               const [left, right, color] = legs[b.letter];
               const shoes = [left, right].map(() => stroke(root, '', color, 5.8));
               const face = add(root, 'g', {});
               glyphBuilders[b.letter](face);
-              const inks = [...face.children]
-                .map(n => n.getAttribute('fill'))
-                .filter(fill => fill && !fill.startsWith('var('));
-              const chips = Array.from({ length: 7 }, (_, i) =>
-                add(scraps, 'path', {
-                  d: i % 2 ? 'M-.08 -.05 h.17 l-.04 .10 h-.13 Z' : 'M-.09 .05 l.07 -.15 .10 .08 Z',
-                  fill: inks[i % inks.length] || color,
-                  visibility: 'hidden',
-                })
-              );
-              return { root, face, shoes, chips };
+              return { root, face, shoes };
             });
-          }
-
-          // Keep paired roof halves, catches and balances on their own side when
-          // the next floor is mirrored. Each piece has a short, traceable trip.
-          function motionKey(r, width) {
-            const pair = /^(?:west|east)-(roof|catch|balance)$/.exec(r.id);
-            if (pair) return pair[1] + (r.cx < width / 2 ? '-left' : '-right');
-            if (r.kind === 'peg') return r.cx < width / 2 ? 'peg-left' : 'peg-right';
-            return r.id;
           }
 
           function rememberCourse(rails, s) {
             previousCourse = new Map();
             for (const r of rails) {
               if (r.tier === undefined) continue;
-              previousCourse.set(motionKey(r, s.w), {
+              previousCourse.set(r.id, {
                 x: r.cx / s.w,
                 y: r.cy / s.h,
                 dx: (r.x2 - r.x1) / (2 * s.w),
@@ -856,7 +762,7 @@
               y = r.cy,
               dx = (r.x2 - r.x1) / 2,
               dy = (r.y2 - r.y1) / 2;
-            const old = changing && previousCourse.get(motionKey(r, s.w));
+            const old = changing && previousCourse.get(r.id);
             if (old) {
               const t = ease((s.tick - changeTick - 10 * r.tier) / 108);
               const ox = old.x * s.w,
@@ -887,7 +793,7 @@
               part.cleat.setAttribute('d', `M${endX} ${endY}l0 ${11 * k}l${side * 18 * k} ${-11 * k}Z`);
             }
             if (coil) {
-              const travel = (r.cy - (r.base[1] + r.base[3]) / 2) / s.hardwareScale;
+              const travel = (r.cy - (r.ends[1] + r.ends[3]) / 2) / s.hardwareScale;
               const height = 20 - travel;
               coil.parentNode.setAttribute('transform', `scale(${s.hardwareScale}) translate(0 ${-travel})`);
               coil.setAttribute('stroke', s.springArmed ? iron : steel);
@@ -905,33 +811,16 @@
             if (drawnLevel !== s.level) build();
             const changing = s.tick - changeTick <= 130;
             for (const part of parts) {
-              if (changing || !part.placed || part.r.kind === 'rocker' || part.coil) {
+              if (changing || part.open !== part.r.open || !part.placed || part.r.kind === 'rocker' || part.coil) {
                 drawTrack(part, s, changing);
                 part.placed = !changing;
+                part.open = part.r.open;
               }
-            }
-            for (const [i, mill] of s.chippers.entries()) {
-              const since = (s.tick - mill.lastBite) * sim.DT;
-              const turn = s.tick * 0.72 + mill.turnAtBite + (mill.bites ? 80 * (1 - Math.exp(-8 * since)) : 0);
-              mills[i][0].setAttribute('transform', `rotate(${turn})`);
-              mills[i][1].setAttribute('transform', `rotate(${22.5 - turn})`);
             }
             for (const b of s.bodies) {
-              const v = cast[b.i],
-                chewing = b.mode === 'chipping';
-              const age = (s.tick - b.biteTick) * sim.DT;
-              const mill = s.chippers[b.exit];
-              const swallow = chewing ? ease(age / 0.3) : 0;
-              const swallowed = swallow === 1;
-              const still = motion.matches;
-              v.root.setAttribute(
-                'visibility',
-                (b.mode === 'queued' && !still) || swallowed ? 'hidden' : 'visible'
-              );
-              if (chewing || v.chipsActive) {
-                drawChips(b, v.chips, mill, age);
-                v.chipsActive = chewing;
-              }
+              const v = cast[b.i], still = motion.matches;
+              v.root.setAttribute('visibility',
+                !still && (b.mode === 'queued' || b.mode === 'returning') ? 'hidden' : 'visible');
               const running = b.mode === 'maze';
               const stride = running ? (b.support ? Math.min(1, Math.abs(b.vx) / 45) : 0.72) : 0;
               for (let i = 0; i < 2; i++) {
@@ -952,19 +841,15 @@
               let x = still ? b.slot : b.x,
                 y = still ? s.rackY - b.hh - s.railWidth / 2 : b.y,
                 turn = 0;
-              if (chewing) {
-                x += (mill.x - x) * swallow;
-                y += (mill.drum + s.size * 0.36 - y) * swallow;
-                turn = mill.direction * Math.sin(swallow * Math.PI) * 9;
-              } else if (b.mode === 'loading') {
+              if (b.mode === 'loading') {
                 turn = Math.max(-10, Math.min(10, b.vx * 0.34));
               }
               const ageAtLanding = Math.min(1, (s.tick - b.landTick) / 20);
               const squash =
-                still || chewing ? 0 : b.impact * Math.sin(Math.PI * ageAtLanding) * (1 - ageAtLanding);
+                still ? 0 : b.impact * Math.sin(Math.PI * ageAtLanding) * (1 - ageAtLanding);
               y += b.hh * squash;
-              const sx = (s.size / 100) * (1 + squash * 0.4) * (1 - 0.72 * swallow);
-              const sy = (s.size / 100) * (1 - squash) * (1 - 0.95 * swallow);
+              const sx = (s.size / 100) * (1 + squash * 0.4);
+              const sy = (s.size / 100) * (1 - squash);
               v.root.setAttribute(
                 'transform',
                 `translate(${x} ${y}) rotate(${turn}) scale(${sx} ${sy}) translate(-50 ${-50 - 4 * b.growth})`

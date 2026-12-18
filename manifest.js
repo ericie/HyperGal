@@ -440,8 +440,8 @@ window.HMC_MANIFEST = {
       "type": "interactive",
       "rating": 30,
       "thumbnail": "thumbnail.png",
-      "description": "Bare letters fall into HYPERMEDIA, sprout legs, and run through a maze of spinning balances. Three woodchippers along the bottom recycle them overhead.",
-      "updated": "2026-12-11"
+      "description": "HYPERMEDIA gathers on a low shelf, sprouts legs, and runs through four changing courses. Five floor openings and two side gates return the letters to the top.",
+      "updated": "2026-12-19"
     },
     {
       "slug": "036-hypermedia-title-02",

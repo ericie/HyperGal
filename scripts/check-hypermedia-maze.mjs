@@ -11,6 +11,8 @@ function run(portrait, interactive, seed = 73) {
   assert.equal(s.w / s.h, aspect);
   assert.equal(s.left, 0);
   assert.equal(s.right, s.w);
+  assert(s.rackY >= 0.22 * s.h);
+  const courses = new Set([s.courseName]);
   const previous = s.bodies.map(b => b.mode);
   const drops = [],
     sprouts = [],
@@ -38,6 +40,8 @@ function run(portrait, interactive, seed = 73) {
     const level = s.level;
     maze.step(s);
     if (s.level !== level) {
+      if (s.level < 4) assert(!courses.has(s.courseName));
+      courses.add(s.courseName);
       assert(s.bodies.every(b => b.mode === 'rack'));
       assert.notDeepEqual(layout(s), signature);
       signature = layout(s);
@@ -75,8 +79,8 @@ function run(portrait, interactive, seed = 73) {
         assert(b.y + b.hh <= s.topY && b.vy > 0);
         if (previous[b.i] === 'queued') drops.push(b.i);
         else {
-          assert.equal(previous[b.i], 'chipping');
-          assert.equal(s.tick - b.biteTick, maze.RETURN_TICKS);
+          assert.equal(previous[b.i], 'returning');
+          assert.equal(s.tick - b.exitTick, maze.RETURN_TICKS);
           returns[b.i]++;
         }
       }
@@ -87,14 +91,15 @@ function run(portrait, interactive, seed = 73) {
       if (b.mode === 'maze' && b.growth > 0 && b.growth < 1 && b.support && Math.abs(b.vx) > 12)
         movingWhileGrowing = true;
       if (b.mode === 'maze' && !b.support) maxDrop = Math.max(maxDrop, b.vy);
-      if (b.mode === 'chipping' && previous[b.i] === 'maze') {
-        const mill = s.chippers[b.exit];
-        assert(Math.abs(b.x - mill.x) < mill.neck && b.y + b.hh >= mill.biteY);
+      if (b.mode === 'returning' && previous[b.i] === 'maze') {
+        if (b.exit < 5) assert(b.y - b.hh > s.h);
+        else if (b.exit === 5) assert(b.x + b.hw < 0);
+        else assert(b.exit === 6 && b.x - b.hw > s.w);
       }
       previous[b.i] = b.mode;
-      if (b.mode === 'chipping' || b.mode === 'queued') continue;
+      if (b.mode === 'returning' || b.mode === 'queued') continue;
       for (const other of s.bodies.slice(b.i + 1)) {
-        if (other.mode === 'chipping' || other.mode === 'queued') continue;
+        if (other.mode === 'returning' || other.mode === 'queued') continue;
         const overlap = Math.min(
           b.hw + other.hw - Math.abs(b.x - other.x),
           b.hh + other.hh - Math.abs(b.y - other.y)
@@ -110,9 +115,14 @@ function run(portrait, interactive, seed = 73) {
   assert(widestTurn > Math.PI / 3 && maxDrop > 400 && movingWhileGrowing);
   assert(jumps >= 10 && maxThrow > 0.25);
   assert(s.springHits > 0 && s.bodies.some(b => b.hits > 0));
-  assert.equal(s.chippers.length, 3);
-  assert(s.chippers.every(m => m.bites > 0 && m.drum + s.size === s.bottomY));
+  assert.equal(courses.size, 4);
+  assert.equal(s.exitCounts.length, 7);
+  assert.equal(
+    s.exitCounts.reduce((total, count) => total + count, 0),
+    s.recycled
+  );
   return {
+    exits: s.exitCounts,
     drops,
     sprouts,
     openings,
@@ -124,14 +134,21 @@ function run(portrait, interactive, seed = 73) {
   };
 }
 
+const visited = new Set();
 for (const portrait of [false, true]) {
   const baseline = run(portrait, false);
   assert.deepEqual(run(portrait, false), baseline);
   const poked = run(portrait, true);
   assert.notDeepEqual(baseline, poked);
   assert.deepEqual(run(portrait, true), poked);
-  assert.notDeepEqual(run(portrait, false, 42).drops, baseline.drops);
+  const alternate = run(portrait, false, 42);
+  assert.notDeepEqual(alternate.drops, baseline.drops);
+  for (const result of [baseline, poked, alternate])
+    result.exits.forEach((count, i) => {
+      if (count) visited.add(i);
+    });
 }
+assert.equal(visited.size, 7);
 // Check the physical scale in CSS pixels in both phone orientations.
 for (const [width, height] of [
   [320, 568],
@@ -148,7 +165,7 @@ for (const [width, height] of [
   assert(s.size * scale >= 23 && s.railWidth * scale >= 4);
   for (let tick = 0; tick < 120 * 70; tick++) maze.step(s);
   assert(s.laps >= 3 && s.bodies.every(b => b.passes >= 2));
-  assert(s.chippers.every(m => m.bites > 0));
+  assert(s.exitCounts.filter(count => count > 0).length >= 4);
 }
 // Rotate the running table and stretch it to ultrawide without losing a runner.
 let resized = maze.create(false, 73, 16 / 9);
@@ -164,14 +181,14 @@ for (const ratio of [390 / 844, 1, 32 / 9]) {
   );
   assert(Math.abs(resized.w / resized.h - ratio) < 1e-9);
   assert.deepEqual(
-    resized.rails.filter(r => r.kind === 'wall').map(r => r.cx),
+    resized.rails.filter(r => r.id.startsWith('wall-')).map(r => r.cx),
     [0, resized.w]
   );
-  assert(resized.chippers.every(m => m.drum + resized.size === resized.h));
+  assert.deepEqual(resized.exitCounts, before.exitCounts);
   for (let i = 0; i < 400; i++) maze.step(resized);
 }
 for (let i = 0; i < 120 * 65; i++) maze.step(resized);
 assert(resized.laps >= 2 && resized.bodies.every(b => b.passes > 0));
 console.log(
-  'Passed shuffled drops and growth, replay, moving balances, grounded jumps, recharging long throws, changing levels, edge-to-edge fit, collisions and all three bottom exits.'
+  'Passed shuffled drops and growth, replay, moving balances, grounded jumps, recharging long throws, changing levels, edge-to-edge fit, collisions and offscreen recycling.'
 );

@@ -35,101 +35,125 @@
     return r;
   }
 
-  // The three floors index independently while the letters are on the rack.
-  // Joined planks share a coordinate transform so their seams stay closed.
+  // Each score uses the same moving parts, so the material can travel intact
+  // between courses. Coordinates are fractions of the width and design-height units.
+  // Each row describes the two ends and the runner's preferred direction.
+  const COURSES = [
+    {
+      name: 'Switchbacks',
+      beams: [
+        [0, 240, 0.53, 257, 1],
+        [0.55, 365, 1, 319, -1],
+        [0, 414, 0.41, 443, 1],
+        [0.64, 499, 1, 477, -1],
+        [0.46, 606, 0.76, 636, 1],
+      ],
+      balances: [
+        [0.57, 0.78, 272, 1],
+        [0.31, 0.5, 365, -1],
+        [0.41, 0.57, 446, 1],
+      ],
+      spring: [0.51, 505, 0.65, 498, -1],
+    },
+    {
+      name: 'Twin wells',
+      beams: [
+        [0.09, 301, 0.5, 234, -1],
+        [0.5, 234, 0.91, 301, 1],
+        [0, 368, 0.28, 388, 1],
+        [0.74, 392, 1, 365, -1],
+        [0.32, 547, 0.68, 547, 1],
+      ],
+      balances: [
+        [0.26, 0.45, 398, 1],
+        [0.31, 0.53, 475, -1],
+        [0.54, 0.76, 582, 1],
+      ],
+      spring: [0.6, 403, 0.75, 391, -1],
+    },
+    {
+      name: 'Causeway',
+      beams: [
+        [0, 251, 0.21, 263, 1],
+        [0.71, 289, 1, 250, -1],
+        [0.16, 417, 0.73, 382, -1],
+        [0, 480, 0.26, 500, 1],
+        [0.68, 520, 1, 554, 1],
+      ],
+      balances: [
+        [0.22, 0.46, 281, 1],
+        [0.82, 0.98, 464, -1],
+        [0.42, 0.64, 572, 1],
+      ],
+      spring: [0.25, 499, 0.4, 507, 1],
+    },
+    {
+      name: 'Stepping stones',
+      beams: [
+        [0.1, 251, 0.32, 272, 1],
+        [0.55, 295, 0.77, 267, -1],
+        [0, 394, 0.25, 408, 1],
+        [0.72, 455, 1, 423, -1],
+        [0, 546, 0.31, 514, -1],
+      ],
+      balances: [
+        [0.24, 0.42, 333, 1],
+        [0.45, 0.63, 412, -1],
+        [0.38, 0.59, 591, 1],
+      ],
+      spring: [0.57, 463, 0.73, 454, -1],
+    },
+  ];
+  const BOTTOM_EXITS = 5;
+
   function layCourse(s) {
     const stock = { seed: (s.firstSeed ^ Math.imul(s.level + 1, 0x9e3779b9)) >>> 0 };
-    const floors = Array.from({ length: 3 }, (_, tier) => ({
-      tier,
-      hand: random(stock) < 0.5 ? -1 : 1,
-      split: 0.38 + 0.24 * random(stock),
-      lift: Math.round((random(stock) - 0.5) * 14),
-    }));
-    let floor = floors[0];
-    function X(f) {
-      const u = f < 0.5 ? 2 * f * floor.split : floor.split + (2 * f - 1) * (1 - floor.split);
-      return s.left + (s.right - s.left) * (floor.hand > 0 ? u : 1 - u);
-    }
-    const Y = y => ((y + floor.lift) * s.h) / 720;
-    function deck(id, a, y, b, z, drive, kind) {
-      const r = rail(s, id, X(a), Y(y), X(b), Y(z), drive * floor.hand, kind);
-      r.tier = floor.tier;
+    const mirror = random(stock) < 0.5 ? -1 : 1;
+    const split = 0.43 + random(stock) * 0.14;
+    const lift = (random(stock) - 0.5) * 15;
+    const X = f => {
+      const u = f < 0.5 ? 2 * f * split : split + (2 * f - 1) * (1 - split);
+      const x = s.w * (mirror > 0 ? u : 1 - u);
+      return f === 0 || f === 1 ? x : clamp(x, s.size * 1.65, s.w - s.size * 1.65);
+    };
+    const stride = s.firstSeed & 4 ? 3 : 1;
+    const course = COURSES[((s.firstSeed % COURSES.length) + s.level * stride) % COURSES.length];
+    s.courseName = course.name;
+    s.layoutTick = s.tick;
+    s.rails = s.rails.filter(r => r.tier === undefined);
+    function deck(id, [a, y, b, z, drive], kind = 'rail') {
+      const r = rail(
+        s,
+        id,
+        X(a),
+        ((y + lift) * s.h) / 720,
+        X(b),
+        ((z + lift) * s.h) / 720,
+        drive * mirror,
+        kind
+      );
+      r.tier = y < 330 ? 0 : y < 475 ? 1 : 2;
       return r;
     }
-    function rocker(id, a, b, y, drive) {
-      const r = deck(id, a, y, b, y, drive, 'rocker');
-      // Limit the sweep of the blade even on an ultrawide table.
-      const anchorFirst = drive > 0;
-      const anchor = anchorFirst ? r.x1 : r.x2;
-      const tip = anchorFirst ? r.x2 : r.x1;
-      const span = Math.sign(tip - anchor) * Math.min(126, Math.abs(tip - anchor));
-      placeRail(r, Math.min(anchor, anchor + span), r.cy, Math.max(anchor, anchor + span), r.cy);
+    course.beams.forEach((beam, i) => deck('beam-' + i, beam));
+    s.rockers = course.balances.map(([a, b, y, drive], i) => {
+      const r = deck('balance-' + i, [a, y, b, y, drive], 'rocker');
       r.pivot = r.cx;
       r.level = r.cy;
-      r.arm = r.half;
+      r.arm = Math.min(s.compact ? 45 : 62, r.half);
       r.angle = 0;
       r.inertia = 0.9 * r.arm ** 2;
       r.rest = r.drive * 0.055;
-      s.rockers.push(r);
-    }
-
-    s.rails = s.rails.filter(r => ['shelf', 'wall', 'hopper'].includes(r.kind));
-    s.rockers = [];
-    // The roof divides traffic. Two landing pockets feed separate balances.
-    const pocketDrop = s.compact ? 33 : 0;
-    deck('west-roof', s.compact ? 0.3 : 0.24, 202, 0.505, 172, -1);
-    deck('east-roof', 0.505, 172, s.compact ? 0.7 : 0.755, 198, 1);
-    deck('west-catch', 0, 253 + pocketDrop, 0.202, 262 + pocketDrop, 1);
-    deck('east-catch', 0.8, 267 + pocketDrop, 1, 252 + pocketDrop, -1);
-    rocker('west-balance', 0.191, 0.38, 272 + pocketDrop, 1);
-    rocker('east-balance', 0.622, 0.811, 276 + pocketDrop, -1);
-
-    floor = floors[1];
-    if (s.compact) {
-      // One turning ledge and a long approach leave a full runner-height
-      // of clearance above the spring on the shorter phone course.
-      deck('west-elbow', 0, 370, 0.28, 388, 1);
-      deck('spring-approach', 0.65, 435, 1, 404, -1);
-      s.pad = deck('kicker', 0.51, 443, 0.66, 434, -1, 'spring');
-    } else {
-      deck('west-runout', 0.105, 357, 0.262, 349, -1);
-      deck('west-fork', 0.262, 349, 0.491, 328, -1);
-      deck('switch-entry', 0.491, 328, 0.541, 331, 1);
-      deck('west-elbow', 0, 396, 0.3, 414, 1);
-      // Rubber buffer pins deflect runners in the two drop wells.
-      for (const [i, at, y, drive] of [
-        [0, 0, 384, 1],
-        [1, 1, 369, -1],
-      ]) {
-        const r = rail(
-          s,
-          'buffer-' + i,
-          X(at),
-          Y(y),
-          X(at),
-          Y(y),
-          drive * floor.hand,
-          'peg',
-          s.size * 0.52
-        );
-        r.radius = r.width / 2;
-        r.tier = floor.tier;
+      placeRail(r, r.pivot - r.arm, r.level, r.pivot + r.arm, r.level);
+      return r;
+    });
+    s.pad = deck('kicker', course.spring, 'spring');
+    for (const r of s.rails) {
+      if (r.tier !== undefined) {
+        r.open = 1;
+        r.ends = [r.x1, r.y1, r.x2, r.y2];
       }
-      deck('switch-exit', 0.61, 349, 0.84, 359, 1);
-      deck('side-pocket', 0.86, 397, 1, 379, -1);
-
-      // The inner well is a free fall; runners on the outer ledge reach the spring.
-      deck('spring-approach', 0.695, 432, 1, 415, -1);
-      s.pad = deck('kicker', 0.615, 437, 0.705, 431, -1, 'spring');
-      deck('opposite-bank', 0.115, 468, 0.487, 446, -1);
     }
-    s.pad.base = [s.pad.x1, s.pad.y1, s.pad.x2, s.pad.y2];
-
-    // Three open wells leave room for a long fall to the cutters.
-    floor = floors[2];
-    rocker('lower-balance', 0.29, 0.47, 529, 1);
-    deck('home-run', 0.54, 528, 0.78, 546, 1);
-
     s.springReadyAt = s.tick;
     s.springArmed = true;
   }
@@ -159,8 +183,8 @@
       left,
       right,
       center,
-      chippers: [],
-      rackY: (91 * h) / 720,
+      exitCounts: Array(BOTTOM_EXITS + 2).fill(0),
+      rackY: h * 0.227,
       topY: 0,
       bottomY: h,
       seed: seed >>> 0,
@@ -182,41 +206,41 @@
     s.rackL = center - pitch * 5;
     s.rackR = center + pitch * 5;
     rail(s, 'shelf', s.rackL, s.rackY, s.rackR, s.rackY, 0, 'shelf');
-    rail(s, 'left-wall', left, 0, left, h - 91, 0, 'wall');
-    rail(s, 'right-wall', right, 0, right, h - 91, 0, 'wall');
-
-    layCourse(s);
-
-    for (const [i, name] of ['west', 'middle', 'east'].entries()) {
-      const x = X((i + 0.5) / 3),
-        neck = size * 0.84,
-        halfMouth = size * 1.48;
-      const mill = {
-        name,
-        x,
-        neck,
-        halfMouth,
-        drum: h - size,
-        lip: h - 59,
-        biteY: h - size * 1.36,
-        direction: i === 1 ? -1 : 1,
-        lastBite: -10000,
-        bites: 0,
-        turnAtBite: 0,
-      };
-      const edgeL = X(i / 3),
-        edgeR = X((i + 1) / 3);
-      const profile = [
-        [edgeL, -91, x - halfMouth, -59],
-        [x - halfMouth, -59, x - neck, -size],
-        [x + neck, -size, x + halfMouth, -59],
-        [x + halfMouth, -59, edgeR, -91],
-      ];
-      profile.forEach(([ax, ay, bx, by], j) =>
-        rail(s, name + '-feed-' + j, ax, h + ay, bx, h + by, j < 2 ? 1 : -1, 'hopper')
+    // Open a gate in each side wall. The shelf crosses the frame, so even a
+    // heavy runner can finish its stride before it drops out of view.
+    for (const [i, x] of [left, right].entries()) {
+      const inward = i === 0 ? 1 : -1;
+      rail(s, 'wall-' + i, x, 0, x, h * 0.69, 0, 'wall');
+      rail(s, 'jamb-' + i, x, h * 0.82, x, h, 0, 'wall');
+      rail(
+        s,
+        'side-exit-' + i,
+        x + inward * w * 0.14,
+        h * 0.8,
+        x - inward * size * 1.3,
+        h * 0.82,
+        -inward,
+        'outlet'
       );
-      s.chippers.push(mill);
     }
+    const bay = w / BOTTOM_EXITS;
+    const halfGap = Math.min(bay * 0.44, Math.max(size * 1.24, bay * 0.21));
+    for (let i = 0; i < BOTTOM_EXITS; i++) {
+      const middle = (i + 0.5) * bay;
+      for (const side of [-1, 1]) {
+        rail(
+          s,
+          'floor-' + i + '-' + side,
+          middle + (side * bay) / 2,
+          h - size * 0.72,
+          middle + side * halfGap,
+          h - size * 0.28,
+          -side,
+          'outlet'
+        );
+      }
+    }
+    layCourse(s);
 
     for (let i = 0; i < WORD.length; i++) {
       const slot = center + (i - 4.5) * pitch;
@@ -244,7 +268,7 @@
         lean: 0,
         facing: 1,
         exit: -1,
-        biteTick: -1000,
+        exitTick: -1000,
         passes: 0,
         hits: 0,
         dropAt: 0,
@@ -282,6 +306,7 @@
     for (const key of [
       'seed',
       'tick',
+      'layoutTick',
       'laps',
       'hold',
       'releaseAt',
@@ -295,11 +320,7 @@
       r.angle = s.rockers[i].angle;
       r.omega = s.rockers[i].omega;
     }
-    for (const [i, m] of next.chippers.entries()) {
-      m.turnAtBite = s.chippers[i].turnAtBite;
-      m.bites = s.chippers[i].bites;
-      m.lastBite = s.chippers[i].lastBite;
-    }
+    next.exitCounts = s.exitCounts.slice();
     const sx = next.w / s.w,
       sy = next.h / s.h;
     for (const [i, b] of next.bodies.entries()) {
@@ -341,16 +362,31 @@
   }
 
   function placeMachinery(s) {
-    for (const r of s.rockers) {
-      const dx = r.arm * Math.cos(r.angle),
-        dy = r.arm * Math.sin(r.angle);
-      placeRail(r, r.pivot - dx, r.level - dy, r.pivot + dx, r.level + dy);
-    }
     const remaining = clamp((s.springReadyAt - s.tick) / RELOAD_TICKS, 0, 1);
     s.springArmed = remaining === 0;
-    const [a, b, c, d] = s.pad.base;
-    const sag = 14 * s.hardwareScale * remaining;
-    placeRail(s.pad, a, b + sag, c, d + sag);
+    for (const r of s.rails) {
+      if (r.tier === undefined) continue;
+      // Late in a run the platforms telescope away in a downward wave.
+      // The visible blade and the contact surface use the same endpoints.
+      const elapsed = s.tick - s.releaseAt;
+      const t =
+        s.laps && s.releaseAt > s.layoutTick ? clamp((elapsed - 1440 - 58 * r.tier) / 120, 0, 1) : 0;
+      const open = 1 - t * t * (3 - 2 * t);
+      if (r.kind === 'rocker') {
+        const dx = open * r.arm * Math.cos(r.angle),
+          dy = open * r.arm * Math.sin(r.angle);
+        placeRail(r, r.pivot - dx, r.level - dy, r.pivot + dx, r.level + dy);
+      } else if (open !== r.open || r.kind === 'spring') {
+        const [a, b, c, d] = r.ends;
+        const sag = r.kind === 'spring' ? 14 * s.hardwareScale * remaining : 0;
+        const dx = ((c - a) * open) / 2,
+          dy = ((d - b) * open) / 2,
+          cx = (a + c) / 2,
+          cy = (b + d) / 2 + sag;
+        placeRail(r, cx - dx, cy - dy, cx + dx, cy + dy);
+      }
+      r.open = open;
+    }
   }
 
   // SAT between the runner's upright bounding box and the finite rail.
@@ -358,28 +394,6 @@
   function hitRail(b, r) {
     const dx = b.x - r.cx,
       dy = b.y - r.cy;
-    if (r.kind === 'peg') {
-      const ox = dx - clamp(dx, -b.hw, b.hw),
-        oy = dy - clamp(dy, -b.hh, b.hh);
-      const d = Math.hypot(ox, oy);
-      if (d >= r.radius) return 0;
-      const nx = d ? ox / d : 0,
-        ny = d ? oy / d : -1,
-        depth = r.radius - d;
-      b.x += nx * depth;
-      b.y += ny * depth;
-      const vn = b.vx * nx + b.vy * ny;
-      if (vn < 0) {
-        const impulse = -vn * (vn < -40 ? 1.64 : 1);
-        b.vx += nx * impulse;
-        b.vy += ny * impulse;
-      }
-      if (ny < -0.45) {
-        b.support = r;
-        b.drive = r.drive;
-      }
-      return depth;
-    }
     const px = b.hw + r.extentX - Math.abs(dx);
     const py = b.hh + r.extentY - Math.abs(dy);
     if (px <= 0 || py <= 0) return 0;
@@ -470,7 +484,7 @@
   }
 
   function active(b) {
-    return b.mode !== 'queued' && b.mode !== 'chipping';
+    return b.mode !== 'queued' && b.mode !== 'returning';
   }
 
   function step(s) {
@@ -497,10 +511,10 @@
     } else s.hold = 0;
     machinery(s);
     for (const b of s.bodies) {
-      if (b.mode === 'queued' || b.mode === 'chipping') {
+      if (b.mode === 'queued' || b.mode === 'returning') {
         if (
           (b.mode === 'queued' && s.tick >= b.dropAt) ||
-          (b.mode === 'chipping' && s.tick - b.biteTick >= RETURN_TICKS)
+          (b.mode === 'returning' && s.tick - b.exitTick >= RETURN_TICKS)
         )
           drop(s, b);
         continue;
@@ -531,19 +545,6 @@
           b.jumpAt = s.tick + 105 + Math.floor(random(s) * 330);
         }
       }
-      // Feed rollers draw a runner inward only after it enters a hopper.
-      if (b.mode === 'maze') {
-        for (const mill of s.chippers) {
-          if (
-            b.y > mill.lip &&
-            b.y < mill.drum + s.size * 0.3 &&
-            Math.abs(b.x - mill.x) < mill.halfMouth
-          ) {
-            b.vx += ((mill.x - b.x) * 32 - b.vx * 7) * DT;
-            b.vy += 180 * DT;
-          }
-        }
-      }
       b.vy = Math.min(b.vy + GRAVITY * DT, 570);
       b.vx *= 0.9996;
       b.x += b.vx * DT;
@@ -553,12 +554,17 @@
       b.lean *= 0.96;
     }
 
-    for (let pass = 0; pass < 96; pass++) {
+    // When a moving axle pins a crowd, finish by separating the glyphs.
+    // The next physics tick resolves the remaining pressure against the track.
+    for (let pass = 0; pass < 144; pass++) {
       let residual = 0;
-      for (const b of s.bodies) {
-        if (!active(b) || b.mode === 'rack') continue;
-        for (const r of s.rails) residual = Math.max(residual, hitRail(b, r));
-      }
+      if (pass < 96)
+        for (const b of s.bodies) {
+          if (!active(b) || b.mode === 'rack') continue;
+          for (const r of s.rails) {
+            if (r.open !== 0) residual = Math.max(residual, hitRail(b, r));
+          }
+        }
       for (let i = 0; i < s.bodies.length; i++) {
         const a = s.bodies[i];
         if (!active(a)) continue;
@@ -599,20 +605,16 @@
         b.support = null;
         s.springHits++;
       }
-      const exit = s.chippers.findIndex(
-        mill =>
-          b.y + b.hh >= mill.biteY &&
-          b.y < mill.drum + s.size * 0.4 &&
-          Math.abs(b.x - mill.x) < mill.neck
-      );
+      let exit = -1;
+      if (b.x + b.hw < 0) exit = BOTTOM_EXITS;
+      else if (b.x - b.hw > s.w) exit = BOTTOM_EXITS + 1;
+      else if (b.y - b.hh > s.h)
+        exit = clamp(Math.floor((b.x / s.w) * BOTTOM_EXITS), 0, BOTTOM_EXITS - 1);
       if (exit !== -1) {
-        const mill = s.chippers[exit];
-        if (mill.bites) mill.turnAtBite += 80 * (1 - Math.exp(-8 * (s.tick - mill.lastBite) * DT));
-        mill.bites++;
-        mill.lastBite = s.tick;
+        s.exitCounts[exit]++;
         b.exit = exit;
-        b.biteTick = s.tick;
-        b.mode = 'chipping';
+        b.exitTick = s.tick;
+        b.mode = 'returning';
         b.support = null;
         b.passes++;
         s.recycled++;
