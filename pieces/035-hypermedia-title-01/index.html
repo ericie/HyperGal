@@ -270,7 +270,7 @@
       id="stage"
       class="stage"
       tabindex="0"
-      aria-label="HYPERMEDIA. Bare letters drop from above to spell the word, then sprout legs and run. Runners jump across spinning balances and a recharging spring flings them toward three woodchippers. The maze slides apart and rebuilds after every run. Tap a letter to shove it or tap a balance to spin it. Press N for a new maze or R, Space or Enter to replay."
+      aria-label="HYPERMEDIA. Bare letters drop from above to spell the word, then sprout legs and run. Runners jump across spinning balances and a recharging spring flings them toward three woodchippers. The tracks telescope into their next positions while the word rests. Tap a letter to shove it or tap a balance to spin it. Press N for a new maze or R, Space or Enter to replay."
     >
       <h1 class="sr-only">Hypermedia</h1>
       <svg id="machine" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
@@ -291,7 +291,7 @@
       </section>
     </main>
 
-    <script src="maze.js"></script>
+    <script src="maze.js?v=20261219"></script>
     <script>
       (() => {
         'use strict';
@@ -613,9 +613,9 @@
           const sim = window.HypermediaMaze;
           const motion = matchMedia('(prefers-reduced-motion: reduce)');
           const paper = '#f2f1e9',
-            steel = '#858c83',
-            iron = '#282d2a',
-            red = '#cd4a32';
+            steel = '#697f78',
+            iron = '#343e39',
+            red = '#be533c';
           const legs = {
             H: [27, 73, '#74458a'],
             Y: [44, 56, C.slate],
@@ -627,7 +627,13 @@
             I: [34, 66, '#68bd67'],
             A: [24, 76, C.blue],
           };
-          let state, cast, blades, pistons, mills, drawers, drawnLevel;
+          let state, cast, parts, mills, drawnLevel;
+          let previousCourse = new Map(),
+            changeTick = -1000;
+          const ease = t => {
+            const u = Math.min(1, Math.max(0, t));
+            return u * u * u * (10 + u * (6 * u - 15));
+          };
           let frame = 0,
             previous = null,
             bank = 0,
@@ -728,47 +734,75 @@
             art.replaceChildren();
             art.setAttribute('viewBox', `0 0 ${state.w} ${state.h}`);
             drawnLevel = state.level;
-            const frameRails = add(art, 'g', {});
-            const course = add(art, 'g', {});
-            drawers = Array.from({ length: 3 }, () => {
-              const tray = add(course, 'g', {});
-              return { tray, metal: add(tray, 'g', {}), view: add(tray, 'g', {}), joints: add(tray, 'g', {}) };
-            });
-            for (const r of state.rockers) {
-              const { metal, joints } = drawers[r.tier];
-              const k = state.size * 0.33;
-              add(metal, 'path', { d: `M${r.pivot} ${r.level} l${k} ${k * 1.45} h${-2 * k}Z`, fill: iron });
-              pin(joints, r.pivot, r.level, 3.2, '#e4b457');
-            }
-            const pad = state.pad,
-              springY = (pad.base[1] + pad.base[3]) / 2 + 20;
-            const foot = (pad.x1 + pad.x2) / 2;
-            const metal = drawers[pad.tier].metal;
-            stroke(metal, `M${foot - 13} ${springY + 2}h26`, iron, 3);
-            pistons = stroke(metal, '', iron, 2.25);
-            // A few wall-mounted brackets make the fixed shelves distinct from moving blades.
-            for (const r of state.rails.filter(r =>
-              ['west-catch', 'west-elbow', 'side-pocket', 'spring-approach'].includes(r.id)
-            )) {
-              const first = r.x1 === state.left || r.x1 === state.right;
-              const x = first ? r.x1 : r.x2,
-                y = first ? r.y1 : r.y2;
-              const side = x === state.left ? 1 : -1;
-              stroke(drawers[r.tier].metal, `M${x} ${y + 13}l${side * 19} -12`, steel, 2.2);
-            }
-            blades = state.rails.map(r => {
-              const view = drawers[r.tier]?.view || frameRails;
-              if (r.kind === 'peg') {
-                const bumper = pin(view, r.cx, r.cy, r.radius, '#e7b548');
-                add(view, 'circle', { cx: r.cx, cy: r.cy, r: 1.5, fill: iron });
-                return bumper;
+            const bed = add(art, 'g', {});
+            for (const mill of state.chippers) {
+              // Give the two cheeks of each hopper a folded edge at the throat.
+              for (const dir of [-1, 1]) {
+                const lip = mill.x + dir * mill.halfMouth;
+                const neck = mill.x + dir * mill.neck;
+                const edge = mill.x + (dir * state.w) / 6;
+                add(bed, 'path', {
+                  d: `M${edge} ${state.h - 91} L${lip} ${mill.lip} L${neck} ${mill.drum}
+                            L${neck + dir * state.size * 0.19} ${mill.drum}
+                            L${lip + dir * state.size * 0.13} ${mill.lip + state.size * 0.31} Z`,
+                  fill: '#c9cec0',
+                });
               }
-              const paint = r.kind === 'spring' ? red : iron;
-              const path = stroke(view, '', paint, r.width);
-              path.setAttribute('stroke-linecap', 'butt');
-              path.setAttribute('d', `M${r.x1} ${r.y1}L${r.x2} ${r.y2}`);
-              return path;
-            });
+            }
+            parts = [];
+            for (const r of state.rails) {
+              if (r.tier === undefined) {
+                if (r.kind === 'shelf') {
+                  const depth = state.size * 0.18;
+                  add(bed, 'path', {
+                    d: `M${r.x1} ${r.cy}h${r.half * 2}l${-depth} ${depth}H${r.x1 + depth}Z`,
+                    fill: '#b6bfae',
+                  });
+                }
+                const frame = r.kind === 'wall' || r.kind === 'hopper';
+                stroke(
+                  bed,
+                  `M${r.x1} ${r.y1}L${r.x2} ${r.y2}`,
+                  frame ? '#69766c' : iron,
+                  r.width * (frame ? 0.52 : 0.85)
+                );
+                continue;
+              }
+              const mount = add(art, 'g', {});
+              const k = state.hardwareScale;
+              let coil;
+              if (r.kind === 'spring') {
+                const housing = add(mount, 'g', { transform: `scale(${k})` });
+                stroke(housing, 'M-11 22h22', iron, 3);
+                coil = stroke(housing, '', steel, 2);
+              }
+              if (r.kind === 'rocker') {
+                const foot = add(mount, 'g', { transform: `scale(${k})` });
+                add(foot, 'path', {
+                  d: 'M-4 0Q0 -5 4 0L8 12H-8Z',
+                  fill: '#c1c8b9',
+                  stroke: steel,
+                  'stroke-width': 1.3,
+                });
+              }
+              const wallEnd = [r.x1, r.x2].find(x => x === 0 || x === state.w);
+              let cleat;
+              if (r.kind === 'rail' && wallEnd !== undefined) {
+                cleat = add(mount, 'path', { fill: '#c1c8b9' });
+              }
+              const blade = stroke(
+                mount,
+                '',
+                r.kind === 'spring' ? red : r.kind === 'rocker' ? '#42675f' : iron,
+                r.width * (r.kind === 'rocker' ? 1.2 : 0.83)
+              );
+              if (r.kind === 'peg' || r.kind === 'rocker') {
+                const radius = r.kind === 'peg' ? r.radius : 3.4 * k;
+                pin(mount, 0, 0, radius, '#d3a556');
+                add(mount, 'circle', { r: radius * 0.25, fill: iron });
+              }
+              parts.push({ r, mount, blade, coil, cleat, wallEnd });
+            }
             const players = add(art, 'g', {});
             const machines = add(art, 'g', {});
             mills = state.chippers.map(mill => drawChipper(machines, mill));
@@ -793,39 +827,92 @@
             });
           }
 
+          // Keep paired roof halves, catches and balances on their own side when
+          // the next floor is mirrored. Each piece has a short, traceable trip.
+          function motionKey(r, width) {
+            const pair = /^(?:west|east)-(roof|catch|balance)$/.exec(r.id);
+            if (pair) return pair[1] + (r.cx < width / 2 ? '-left' : '-right');
+            if (r.kind === 'peg') return r.cx < width / 2 ? 'peg-left' : 'peg-right';
+            return r.id;
+          }
+
+          function rememberCourse(rails, s) {
+            previousCourse = new Map();
+            for (const r of rails) {
+              if (r.tier === undefined) continue;
+              previousCourse.set(motionKey(r, s.w), {
+                x: r.cx / s.w,
+                y: r.cy / s.h,
+                dx: (r.x2 - r.x1) / (2 * s.w),
+                dy: (r.y2 - r.y1) / (2 * s.h),
+              });
+            }
+            changeTick = s.tick;
+          }
+
+          function drawTrack(part, s, changing) {
+            const { r, blade, mount, coil } = part;
+            let x = r.cx,
+              y = r.cy,
+              dx = (r.x2 - r.x1) / 2,
+              dy = (r.y2 - r.y1) / 2;
+            const old = changing && previousCourse.get(motionKey(r, s.w));
+            if (old) {
+              const t = ease((s.tick - changeTick - 10 * r.tier) / 108);
+              const ox = old.x * s.w,
+                oy = old.y * s.h;
+              const ax = old.dx * s.w,
+                ay = old.dy * s.h;
+              // The ends of a plank are interchangeable. Match the near ends
+              // so reversed endpoint order never makes a blade blink out.
+              if (ax * dx + ay * dy < 0) {
+                dx = -dx;
+                dy = -dy;
+              }
+              const travel = Math.abs(x - ox) / s.w;
+              const tuck = 1 - 2.8 * t * (1 - t) * ease((travel - 0.14) / 0.4);
+              x = ox + (x - ox) * t;
+              y = oy + (y - oy) * t;
+              dx = (ax + (dx - ax) * t) * tuck;
+              dy = (ay + (dy - ay) * t) * tuck;
+            }
+            mount.setAttribute('transform', `translate(${x} ${y})`);
+            blade.setAttribute('d', `M${-dx} ${-dy}L${dx} ${dy}`);
+            if (part.cleat) {
+              // Clip the bracket to its mounting wall as a rail draws away.
+              const side = part.wallEnd === 0 ? 1 : -1;
+              const endX = -side * Math.abs(dx);
+              const endY = dx === 0 ? 0 : (endX * dy) / dx;
+              const k = s.hardwareScale * Math.max(0, 1 - Math.abs(x + endX - part.wallEnd) / 12);
+              part.cleat.setAttribute('d', `M${endX} ${endY}l0 ${11 * k}l${side * 18 * k} ${-11 * k}Z`);
+            }
+            if (coil) {
+              const travel = (r.cy - (r.base[1] + r.base[3]) / 2) / s.hardwareScale;
+              const height = 20 - travel;
+              coil.parentNode.setAttribute('transform', `scale(${s.hardwareScale}) translate(0 ${-travel})`);
+              coil.setAttribute('stroke', s.springArmed ? iron : steel);
+              coil.setAttribute(
+                'd',
+                `M0 ${travel} l-5 ${height * 0.2} 10 ${height * 0.2} -10 ${height * 0.2} 10 ${height * 0.2} -5 ${
+                  height * 0.2
+                }`
+              );
+            }
+          }
+
           function draw() {
             const s = state;
             if (drawnLevel !== s.level) build();
-            for (const [i, { tray }] of drawers.entries()) {
-              const changing = s.laps > 0 && s.hold > 0 && s.hold < 160;
-              if (changing) {
-                const t = s.hold < 80 ? (s.hold - 12 * i) / 48 : 1 - (s.hold - 80 - 12 * i) / 48;
-                const u = Math.max(0, Math.min(1, t));
-                const dx = (i === 1 ? -1 : 1) * s.w * u * u * (3 - 2 * u);
-                tray.setAttribute('transform', `translate(${dx} 0)`);
-              } else if (tray.hasAttribute('transform')) tray.removeAttribute('transform');
-            }
-            for (let i = 0; i < s.rails.length; i++) {
-              const r = s.rails[i];
-              if (r.kind === 'rocker' || r.kind === 'spring') {
-                blades[i].setAttribute('d', `M${r.x1} ${r.y1}L${r.x2} ${r.y2}`);
+            const changing = s.tick - changeTick <= 130;
+            for (const part of parts) {
+              if (changing || !part.placed || part.r.kind === 'rocker' || part.coil) {
+                drawTrack(part, s, changing);
+                part.placed = !changing;
               }
             }
-            const x = s.pad.cx,
-              y = (s.pad.base[1] + s.pad.base[3]) / 2,
-              top = s.pad.cy;
-            const height = y + 20 - top;
-            pistons.setAttribute('stroke', s.springArmed ? iron : steel);
-            pistons.setAttribute(
-              'd',
-              `M${x} ${top} l-6 ${height * 0.18} 12 ${height * 0.23} -12 ${height * 0.23} 12 ${
-                height * 0.22
-              } -6 ${height * 0.14}`
-            );
-
             for (const [i, mill] of s.chippers.entries()) {
               const since = (s.tick - mill.lastBite) * sim.DT;
-              const turn = s.tick * 0.72 + 135 * (1 - Math.exp(-8 * since));
+              const turn = s.tick * 0.72 + mill.turnAtBite + (mill.bites ? 80 * (1 - Math.exp(-8 * since)) : 0);
               mills[i][0].setAttribute('transform', `rotate(${turn})`);
               mills[i][1].setAttribute('transform', `rotate(${22.5 - turn})`);
             }
@@ -834,7 +921,8 @@
                 chewing = b.mode === 'chipping';
               const age = (s.tick - b.biteTick) * sim.DT;
               const mill = s.chippers[b.exit];
-              const swallowed = chewing && age > 0.22;
+              const swallow = chewing ? ease(age / 0.3) : 0;
+              const swallowed = swallow === 1;
               const still = motion.matches;
               v.root.setAttribute(
                 'visibility',
@@ -854,28 +942,32 @@
                 const swing = Math.sin(phase),
                   lift = Math.max(0, Math.cos(phase));
                 const toe = a + b.facing * swing * 13 * stride;
-                const ankle = 105 - lift * 13 * stride;
+                const tuck = running && !b.support ? Math.max(0, Math.min(1, -b.vy / 220)) : 0;
+                const ankle = 105 - lift * 13 * stride - tuck * 8;
                 const knee = a + b.facing * (7 + 9 * swing) * stride;
                 v.shoes[i].setAttribute('d', `M${a} 86 Q${knee} 94 ${toe} ${ankle} l${b.facing * 5} 0`);
               }
               const lean = b.lean * 30 + (running ? b.facing * stride * 2.5 : 0);
               v.face.setAttribute('transform', `translate(0 86) skewX(${-lean}) translate(0 -86)`);
               let x = still ? b.slot : b.x,
-                y = still ? s.rackY - b.hh - 2 : b.y,
+                y = still ? s.rackY - b.hh - s.railWidth / 2 : b.y,
                 turn = 0;
               if (chewing) {
-                const feed = Math.min(1, age / 0.22);
-                x += (mill.x - x) * feed;
-                y += (mill.drum + s.size * 0.61 - y) * feed;
-                turn = Math.sin(feed * Math.PI * 5) * 8 * (1 - feed);
+                x += (mill.x - x) * swallow;
+                y += (mill.drum + s.size * 0.36 - y) * swallow;
+                turn = mill.direction * Math.sin(swallow * Math.PI) * 9;
               } else if (b.mode === 'loading') {
                 turn = Math.max(-10, Math.min(10, b.vx * 0.34));
               }
+              const ageAtLanding = Math.min(1, (s.tick - b.landTick) / 20);
+              const squash =
+                still || chewing ? 0 : b.impact * Math.sin(Math.PI * ageAtLanding) * (1 - ageAtLanding);
+              y += b.hh * squash;
+              const sx = (s.size / 100) * (1 + squash * 0.4) * (1 - 0.72 * swallow);
+              const sy = (s.size / 100) * (1 - squash) * (1 - 0.95 * swallow);
               v.root.setAttribute(
                 'transform',
-                `translate(${x} ${y}) rotate(${turn}) scale(${s.size / 100}) translate(-50 ${
-                  -50 - 4 * b.growth
-                })`
+                `translate(${x} ${y}) rotate(${turn}) scale(${sx} ${sy}) translate(-50 ${-50 - 4 * b.growth})`
               );
             }
           }
@@ -886,7 +978,9 @@
             while (bank + 1e-10 >= sim.DT) {
               for (const input of inputs) sim.poke(state, input.x, input.y);
               inputs.length = 0;
+              const rails = state.rails;
               sim.step(state);
+              if (state.rails !== rails) rememberCourse(rails, state);
               bank -= sim.DT;
             }
             draw();
@@ -900,9 +994,13 @@
           }
 
           const aspect = () => (stage.clientWidth || innerWidth) / (stage.clientHeight || innerHeight);
+          const compact = () =>
+            Math.min(stage.clientWidth || innerWidth, stage.clientHeight || innerHeight) <= 600;
           function reset() {
             const ratio = aspect();
-            state = sim.create(ratio < 0.94, replaySeed, ratio);
+            state = sim.create(ratio < 0.94, replaySeed, ratio, 0, compact());
+            previousCourse.clear();
+            changeTick = -1000;
             bank = 0;
             inputs.length = 0;
             build();
@@ -934,7 +1032,7 @@
             }
           });
           addEventListener('resize', () => {
-            const resized = sim.resize(state, aspect());
+            const resized = sim.resize(state, aspect(), compact());
             if (resized === state) return;
             state = resized;
             build();

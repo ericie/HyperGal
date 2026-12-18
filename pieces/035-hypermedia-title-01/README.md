@@ -10,8 +10,8 @@ back up over two and a half seconds. Other runners can cross it as it reloads.
 
 Three woodchippers sit along the bottom edge. Their exposed cutters scatter
 colored chips. The same letter drops whole and legless from above the screen
-and lands in its place in the word. When all ten are back, three banks of
-ramps slide into the walls and a newly arranged course slides out. The side
+and lands in its place in the word. When all ten are back, the ramps shorten,
+shift in sequence, and extend into the next course beneath the word. The side
 walls meet the browser edges and the chippers stay flush with the bottom
 as the window changes shape.
 

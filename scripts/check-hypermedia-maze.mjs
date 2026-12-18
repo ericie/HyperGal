@@ -132,6 +132,24 @@ for (const portrait of [false, true]) {
   assert.deepEqual(run(portrait, true), poked);
   assert.notDeepEqual(run(portrait, false, 42).drops, baseline.drops);
 }
+// Check the physical scale in CSS pixels in both phone orientations.
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [844, 390],
+  [568, 320],
+]) {
+  const ratio = width / height;
+  const s = maze.create(ratio < 0.94, 42, ratio, 0, true);
+  const scale = width / s.w;
+  const desktop = maze.resize(s, ratio, false);
+  assert.equal(maze.resize(desktop, ratio, true).size, s.size);
+  assert(s.size >= desktop.size * 1.4);
+  assert(s.size * scale >= 23 && s.railWidth * scale >= 4);
+  for (let tick = 0; tick < 120 * 70; tick++) maze.step(s);
+  assert(s.laps >= 3 && s.bodies.every(b => b.passes >= 2));
+  assert(s.chippers.every(m => m.bites > 0));
+}
 // Rotate the running table and stretch it to ultrawide without losing a runner.
 let resized = maze.create(false, 73, 16 / 9);
 for (let i = 0; i < 970; i++) maze.step(resized);
