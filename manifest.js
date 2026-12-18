@@ -830,6 +830,18 @@ window.HMC_MANIFEST = {
       "thumbnail": "thumbnail.jpg",
       "description": "Nested Voronoi cells fracture an ivory surface. Fine seams grow from older cracks as the view turns inward.",
       "updated": "2026-12-16"
+    },
+    {
+      "slug": "066-seedfall",
+      "wip": true,
+      "title": "Seedfall",
+      "year": 2026,
+      "date": "2026-12-19",
+      "category": "nature",
+      "type": "generative",
+      "thumbnail": "thumbnail.jpg",
+      "description": "Small geometric collectors graze a field of abstract plants. Each cycles through color as it swells, then bursts and sows a new generation in its final hue.",
+      "updated": "2026-12-19"
     }
   ]
 };
