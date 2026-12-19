@@ -562,6 +562,8 @@ Past the last channel the set flies at the viewer until its glass covers the sta
 
 City signs carry the title-trace red: a 6px Ground mat and 1px `--arcade-red` frame, standing on two 3px red posts whose length is computed so they meet the street at every depth. Street linework is thinned to `max(1, 1.6 − z·.06)`px.
 
+The opening cabinets draw their screens as an HTML plane between two SVG layers rather than inside `foreignObject` (WebKit misplaces canvases there); the plane carries the monitor face matrix in `cqw`, so screen and rim coincide in every engine.
+
 Arcade pages use `arcade/assets/favicon.svg` (the sign's own A with its red echo), a 32px PNG and a 180px apple-touch icon; the landing's share card is `og-arcade.jpg`, a still of the opening at 1200×630.
 
 ### Pause and flat player controls

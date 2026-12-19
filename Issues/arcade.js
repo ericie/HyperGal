@@ -63,35 +63,44 @@
     return node;
   }
 
+  // Safari ignores SVG transforms on a <canvas> inside <foreignObject>, so the screen is an
+  // HTML plane between two SVG layers. Faces painted before the monitor stay below it; the
+  // rim, hood, marquee, roof and near side panel are drawn above it, as before.
   function buildMachine(item) {
-    const art = svgNode('svg',{class:'machine-body',viewBox:'0 0 100 176'});
+    const body = document.createElement('div');
+    body.className = 'machine-body';
+    const art = svgNode('svg',{class:'machine-art',viewBox:'0 0 100 176','aria-hidden':'true'});
+    const cap = svgNode('svg',{class:'machine-art machine-cap',viewBox:'0 0 100 176','aria-hidden':'true'});
+    const plane = document.createElement('div');
+    plane.className = 'screen-plane';
+    plane.append(item.querySelector('a'));
+    let screenY = 0;
     const faces = panels.map((name,i) => {
       const group = svgNode('g',{class:'face face--'+name});
       const fill = svgNode('path',{class:'panel-fill'});
-      const edge = svgNode('path',{class:'panel-edge','aria-hidden':'true'});
+      const edge = svgNode('path',{class:'panel-edge'});
       group.append(fill,edge);
       let content;
       if (name === 'monitor') {
-        // Keep the film and its native artwork link together on the projected screen.
         const [y,z] = profile[i], [endY,endZ] = profile[i+1];
-        const bounds = {x:10,y:(Math.hypot(endY-y,endZ-z)-60)/2,width:80,height:60};
-        const screen = svgNode('foreignObject',bounds);
-        screen.append(item.querySelector('a'));
+        screenY = (Math.hypot(endY-y,endZ-z)-60)/2;
         content = svgNode('g');
-        content.append(screen,svgNode('rect',{...bounds,rx:1.5,class:'screen-rim'}));
-        group.append(content);
-      } else group.setAttribute('aria-hidden','true');
+        content.append(svgNode('rect',{x:10,y:screenY,width:80,height:60,rx:1.5,class:'screen-rim'}));
+      }
       return {group,fill,edge,content,index:i};
     });
-    // Paint from the plinth up. The cap and the near side cover recessed faces.
-    const roof = faces.at(-1);
-    art.append(...faces.slice(0,-1).reverse().map(face => face.group),roof.group);
-    const side = svgNode('g',{'aria-hidden':'true',class:'machine-side'});
+    // Paint from the plinth up: back … monitor below the screen, then hood, marquee, roof.
+    const below = faces.slice(2,-1).reverse(), above = [faces[1],faces[0],faces.at(-1)];
+    art.append(...below.map(face => face.group));
+    const monitor = faces[2];
+    cap.append(monitor.content,...above.map(face => face.group));
+    const side = svgNode('g',{class:'machine-side'});
     const sidePanel = svgNode('path',{class:'side-panel'});
     const vents = svgNode('use',{href:'#cabinet-side-detail',class:'side-detail'});
     side.append(sidePanel,vents);
-    art.append(side);
-    item.append(art);
+    cap.append(side);
+    body.append(art,plane,cap);
+    item.append(body);
 
     let lastAngle;
     return function draw(angle) {
@@ -127,9 +136,14 @@
           const length = Math.hypot(endY-y,endZ-z);
           const dy = (endY-y)/length, dz = (endZ-z)/length;
           const [x0,y0] = left[i];
-          content.setAttribute('transform',`matrix(${cos} ${-pitch*sin} ${dz*sin} ${dy+pitch*dz*cos} ${x0} ${y0})`);
+          const a = cos, b = -pitch*sin, c = dz*sin, d = dy+pitch*dz*cos;
+          content.setAttribute('transform',`matrix(${a} ${b} ${c} ${d} ${x0} ${y0})`);
+          // One viewBox unit is 1cqw of the cabinet, so the plane uses the same matrix.
+          plane.style.transform = `translate(${x0}cqw,${y0}cqw) matrix(${a},${b},${c},${d},0,0) translate(10cqw,${screenY}cqw)`;
         }
       }
+      plane.style.visibility = visible[2] ? '' : 'hidden';
+      monitor.content.style.display = visible[2] ? '' : 'none';
       side.style.display = sideVisible ? '' : 'none';
       sidePanel.setAttribute('d','M'+near.join('L')+'Z');
       const origin = project(sin >= 0 ? 0 : 100,0,39);
