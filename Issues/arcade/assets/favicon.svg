@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <rect width="100" height="100" rx="20" fill="#11101c"/>
+  <!-- The Arcade sign's own A, with the red echo it leaves when the title recedes. -->
+  <path id="a" d="M0 100 21 0H53L77 100H50L46 79H28L24 100ZM31 61H42L36 29Z" fill-rule="evenodd" transform="translate(25 17) scale(.72)" fill="none" stroke="#e73030" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M0 100 21 0H53L77 100H50L46 79H28L24 100ZM31 61H42L36 29Z" fill-rule="evenodd" transform="translate(17 11) scale(.72)" fill="#fff"/>
+</svg>

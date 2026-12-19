@@ -148,16 +148,27 @@ h1{margin:0;line-height:1}
 @media (scripting:enabled) and (prefers-reduced-motion:no-preference) {
   .arcade-page {
     --trace-duration:2400ms;
-    --outline-fade-start:calc(var(--trace-duration) + 380ms);
-    --fill-start:calc(var(--outline-fade-start) + 1000ms);
+    --fill-hold:1000ms;
     --fill-duration:1500ms;
+    --lights-gap:800ms;
+    --arrival-gap:850ms;
+    --arrival-duration:1800ms;
+    --outline-fade-start:calc(var(--trace-duration) + 380ms);
+    --fill-start:calc(var(--outline-fade-start) + var(--fill-hold));
+  }
+  @media (max-width:700px) {
+    /* Phones get the same ignition in about two thirds of the time. */
+    .arcade-page {
+      --trace-duration:1700ms;--fill-hold:450ms;--fill-duration:1100ms;
+      --lights-gap:500ms;--arrival-gap:450ms;--arrival-duration:1300ms;
+    }
   }
   .arcade-intro::before,.arcade-page:has(.arcade-intro) .issue-nav::after {
     content:"";position:absolute;inset:0;background:#000;pointer-events:none;
   }
   .arcade-intro::before {z-index:-1}
   .intro-playing::before,.arcade-page:has(.intro-playing) .issue-nav::after {
-    animation:room-lights 450ms ease-out calc(var(--fill-start) + 800ms) both;
+    animation:room-lights 450ms ease-out calc(var(--fill-start) + var(--lights-gap)) both;
   }
   .arcade-page:has(.arcade-intro) .issue-nav {border-bottom-color:#000}
   .arcade-intro .marquee-art #arcade-lettering > use {
@@ -177,7 +188,7 @@ h1{margin:0;line-height:1}
   .intro-playing #arcade-lettering > :nth-child(5) {--trace-start:300ms;--strike:480ms}
   .intro-playing #arcade-lettering > :nth-child(6) {--trace-start:335ms;--strike:160ms}
   .intro-playing .machine-body {
-    animation:cabinet-arrival 1800ms cubic-bezier(.33,.08,.18,1) calc(var(--fill-start) + var(--fill-duration) + 850ms + var(--arrival-lag,0ms)) both;
+    animation:cabinet-arrival var(--arrival-duration) cubic-bezier(.33,.08,.18,1) calc(var(--fill-start) + var(--fill-duration) + var(--arrival-gap) + var(--arrival-lag,0ms)) both;
   }
   .intro-playing .cabinet:first-child {--arrival-lag:350ms}
   .intro-playing .cabinet:nth-child(3) {--arrival-lag:700ms}
@@ -287,11 +298,42 @@ h1{margin:0;line-height:1}
   .crt-enabled .tv-cursor {animation:selector-blink 1050ms steps(1,end) infinite}
   @keyframes selector-blink {0%,100% {opacity:1} 65% {opacity:.24}}
 }
+.tv-mount {touch-action:pan-y}
+.tv-static {
+  position:absolute;z-index:4;left:10.666667%;top:8.095238%;width:78.666667%;height:84.285714%;
+  clip-path:url(#screen-glass-clip);opacity:0;pointer-events:none;
+  background-size:160px 160px;image-rendering:pixelated;
+}
+.zone--carousel .cabinet {transform-origin:50% 50%}
+.tv-title {display:none}
+@media (max-width:700px) and (orientation:portrait) {
+  .zone--carousel .zone-sticky {
+    grid-template-rows:auto auto auto;align-content:center;row-gap:clamp(10px,2.4svh,24px);
+    padding:12px 0 max(14px,env(safe-area-inset-bottom));
+  }
+  .tv-title {
+    display:grid;align-content:end;height:1.9em;margin:0;padding-inline:18px;width:100%;
+    font:400 clamp(30px,10.4vw,50px)/.95 Bungee,'Public Sans',sans-serif;
+    text-align:center;text-transform:uppercase;text-wrap:balance;color:#fff;
+    font-variant-numeric:tabular-nums;
+  }
+  .tv-mount {height:auto;container-type:inline-size;overflow:visible}
+  /* The set leans past both edges so the picture itself spans the phone. */
+  .floating-screen {width:118cqw;margin-inline:-9cqw}
+  .tv-picker {padding-top:26px;width:calc(100% - 12px)}
+}
 .zone--city {background:#131316}
+.zone--city.has-handoff {background:none}
+.zone-sticky {z-index:0}
+.tv-handoff .zone-works,.tv-handoff .tv-static {display:none}
 .city-street,.zone--city .zone-works {position:absolute;inset:0;width:100%;height:100%}
 .city-street {pointer-events:none}
 .zone--city .cabinet {position:absolute;left:50%;top:59%;transform-origin:0 0}
-.zone--city .piece-link {outline:1px solid #a34840}
+.zone--city .piece-link {box-shadow:0 0 0 6px #0b0b0d,0 0 0 7px var(--arcade-red)}
+.zone--city .cabinet::after {
+  content:"";position:absolute;top:100%;left:18%;right:18%;height:var(--post,0px);
+  border-inline:3px solid var(--arcade-red);pointer-events:none;
+}
 .zone--city .piece-link:focus-visible {outline:2px solid var(--focus)}
 @media(max-width:700px) {
   :root {--pad:14px}

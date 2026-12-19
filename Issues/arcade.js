@@ -6,6 +6,7 @@
     .sort((a,b) => a.slug.localeCompare(b.slug));
   const floor = document.getElementById('cabinets');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const coarse = matchMedia('(pointer:coarse)');
   const hero = document.querySelector('.entrance');
   const nav = document.querySelector('.issue-nav');
   const dock = nav.querySelector('.dock-target');
@@ -135,14 +136,84 @@
       vents.setAttribute('transform',`matrix(${-sin} ${-pitch*cos} 0 1 ${origin[0]} ${origin[1]})`);
     };
   }
+  const portrait = matchMedia('(max-width:700px) and (orientation:portrait)');
+  const motionOn = () => document.documentElement.classList.contains('crt-enabled');
   function selectTVGame(zone,index) {
     const focusedScreen = zone.items.some(item => item.contains(document.activeElement));
+    const changed = zone.selected !== undefined && zone.selected !== index;
     zone.selected = index;
     zone.items.forEach((item,i) => {
       item.hidden = i !== index;
       zone.buttons[i].setAttribute('aria-pressed',String(i === index));
     });
     if (focusedScreen) zone.items[index].querySelector('a').focus({preventScroll:true});
+    const animate = changed && motionOn();
+    setTVTitle(zone,zone.items[index].querySelector('a').getAttribute('aria-label'),animate && portrait.matches);
+    if (animate) flipChannel(zone,zone.items[index]);
+  }
+
+  // A channel change: the new picture opens from a bright scan line through a burst of static.
+  function flipChannel(zone,item) {
+    zone.flips?.forEach(animation => animation.cancel());
+    zone.flips = [
+      item.animate([
+        {transform:'scaleY(.012)',filter:'brightness(4)'},
+        {transform:'scaleY(1.035)',filter:'brightness(1.35)',offset:.55},
+        {transform:'none',filter:'none'}
+      ],{duration:300,easing:'cubic-bezier(.2,.75,.25,1)'}),
+      zone.noise.animate([{opacity:.9},{opacity:.55,offset:.45},{opacity:0}],{duration:260,easing:'ease-in'}),
+      zone.noise.animate([{backgroundPosition:'0 0'},{backgroundPosition:'-131px 77px'}],{duration:260,easing:'steps(7,end)'})
+    ];
+  }
+
+  // The portrait title resolves from shuffled glyphs into the work's own name.
+  const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  function setTVTitle(zone,text,animate) {
+    cancelAnimationFrame(zone.titleFrame);
+    if (!animate) { zone.title.textContent = text; return; }
+    const start = performance.now();
+    const frame = now => {
+      const t = (now-start)/320;
+      let out = '';
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        out += /\s/.test(ch) || t > .25+.75*i/text.length ? ch : glyphs[Math.random()*glyphs.length|0];
+      }
+      zone.title.textContent = out;
+      if (t < 1) zone.titleFrame = requestAnimationFrame(frame);
+    };
+    zone.titleFrame = requestAnimationFrame(frame);
+  }
+
+  let noiseTile;
+  function makeNoiseTile() {
+    const size = 160, canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d'), image = context.createImageData(size,size);
+    for (let y = 0; y < size; y++) {
+      const band = Math.random() < .08 ? 70 : 0; // occasional bright roll lines
+      for (let x = 0; x < size; x++) {
+        const v = Math.min(255,(Math.random()*200|0)+band), i = (y*size+x)*4;
+        image.data[i] = image.data[i+1] = image.data[i+2] = v; image.data[i+3] = 255;
+      }
+    }
+    context.putImageData(image,0,0);
+    return canvas.toDataURL();
+  }
+
+  // Touch taps and swipes change the picture at once; the cursor glides after it.
+  function goToChannel(zone,index,immediate) {
+    index = Math.max(0,Math.min(zone.items.length-1,index));
+    if (reduce.matches) { resetTVSelector(zone,index); return; }
+    const from = zone.flight ? zone.flight.to : zone.selected;
+    scrollTo({top:scrollY+zone.el.getBoundingClientRect().top-navHeight+(index+.3)*zone.step,behavior:'instant'});
+    if (immediate && index !== from) {
+      zone.guide = index;
+      zone.strip.style.setProperty('--guide',index);
+      zone.flight = {from:zone.selected,to:index,start:performance.now()-100};
+      selectTVGame(zone,index);
+    }
+    queueUpdate();
   }
 
   function buildTVSelector(zone,list) {
@@ -163,15 +234,7 @@
       button.type = 'button';
       button.setAttribute('aria-label',item.querySelector('a').getAttribute('aria-label'));
       button.append(item.querySelector('img').cloneNode());
-      button.addEventListener('click',() => {
-        if (reduce.matches) {
-          resetTVSelector(zone,index);
-        } else {
-          const offset = (index+.3)*zone.step;
-          scrollTo({top:scrollY+zone.el.getBoundingClientRect().top-navHeight+offset,behavior:'instant'});
-          queueUpdate();
-        }
-      });
+      button.addEventListener('click',event => goToChannel(zone,index,event.pointerType && event.pointerType !== 'mouse'));
       strip.append(button);
       return button;
     });
@@ -180,10 +243,41 @@
       arrow.append(svgNode('path',{d:'M2 2H18L10 14Z'}));
       strip.append(arrow);
     }
-    stage.append(mount,strip);
+    const title = document.createElement('p');
+    title.className = 'tv-title';
+    title.setAttribute('aria-hidden','true');
+    const noise = document.createElement('div');
+    noise.className = 'tv-static';
+    noise.setAttribute('aria-hidden','true');
+    noiseTile ||= makeNoiseTile();
+    noise.style.backgroundImage = `url(${noiseTile})`;
+    screen.append(noise);
+    stage.append(title,mount,strip);
     zone.el.append(stage);
     zone.stage = stage;
     zone.strip = strip;
+    zone.screen = screen;
+    zone.title = title;
+    zone.noise = noise;
+    // A sideways swipe across the set changes the channel; vertical drags still scroll the page.
+    mount.addEventListener('pointerdown',event => {
+      if (event.pointerType === 'mouse') return;
+      zone.swipe = {x:event.clientX,y:event.clientY,id:event.pointerId};
+    },{passive:true});
+    mount.addEventListener('pointermove',event => {
+      const swipe = zone.swipe;
+      if (!swipe || event.pointerId !== swipe.id) return;
+      const dx = event.clientX-swipe.x, dy = event.clientY-swipe.y;
+      if (Math.abs(dx) < 36 || Math.abs(dx) < 1.5*Math.abs(dy)) return;
+      zone.swipe = null;
+      zone.swiped = performance.now();
+      const from = zone.flight ? zone.flight.to : zone.selected;
+      goToChannel(zone,from+(dx < 0 ? 1 : -1),true);
+    },{passive:true});
+    for (const type of ['pointerup','pointercancel']) mount.addEventListener(type,() => { zone.swipe = null; });
+    mount.addEventListener('click',event => {
+      if (performance.now()-(zone.swiped || 0) < 600) { event.preventDefault(); event.stopPropagation(); }
+    },true);
     resetTVSelector(zone,0);
   }
 
@@ -208,12 +302,12 @@
     zone.lastTick = now;
 
     if (zone.flight) {
-      const {to,start} = zone.flight;
+      const {to,start} = zone.flight, from = zone.flight.from ?? zone.selected;
       const t = clamp((now-start-100)/420);
-      zone.strip.style.setProperty('--cursor',zone.selected+(to-zone.selected)*ease(t));
+      zone.strip.style.setProperty('--cursor',from+(to-from)*ease(t));
       zone.strip.style.setProperty('--lift',(-12*Math.sin(Math.PI*t))+'px');
       if (t === 1) {
-        selectTVGame(zone,to);
+        if (zone.selected !== to) selectTVGame(zone,to);
         zone.flight = null;
       }
       queueUpdate();
@@ -256,6 +350,7 @@
       stage.append(list);
       el.append(stage);
       state.city = window.ArcadeCity(stage,items);
+      state.cityStage = stage;
     } else el.append(list);
     if (layout.kind !== 'entry') floor.append(el);
     zones.push(state);
@@ -311,6 +406,38 @@
   let queued = false;
   const runway = hero.parentElement;
   let navHeight;
+  // The TV hand-off: past the last channel the set flies at the viewer until its glass is
+  // the whole stage, and the city street (stuck beneath) is revealed through that glass.
+  function measureGlass(zone) {
+    zone.screen.style.transform = '';
+    const stage = zone.stage.getBoundingClientRect(), box = zone.screen.getBoundingClientRect();
+    const glass = {x:box.left-stage.left+box.width*.106667,y:box.top-stage.top+box.height*.080952,w:box.width*.786667,h:box.height*.842857};
+    zone.glass = glass;
+    zone.stageSize = [stage.width,stage.height];
+    // Cover the stage even at the contour's rounded corners.
+    zone.zoomScale = Math.max(stage.width/glass.w,stage.height/glass.h)*1.14;
+    zone.screen.style.transformOrigin = `${glass.x+glass.w/2-(box.left-stage.left)}px ${glass.y+glass.h/2-(box.top-stage.top)}px`;
+    zone.handoff = undefined;
+    drawHandoff(zone,0);
+  }
+  function drawHandoff(zone,p) {
+    if (!zone.glass || p === zone.handoff) return;
+    zone.handoff = p;
+    const g = zone.glass, [width,height] = zone.stageSize;
+    const e = ease(p), scale = zone.zoomScale**e;
+    const tx = (width/2-(g.x+g.w/2))*e, ty = (height/2-(g.y+g.h/2))*e;
+    zone.screen.style.transform = p ? `translate(${tx}px,${ty}px) scale(${scale})` : '';
+    const fade = p ? String(Math.max(0,1-p*4)) : '';
+    zone.strip.style.opacity = zone.title.style.opacity = fade;
+    zone.stage.classList.toggle('tv-handoff',p > 0);
+    zone.glassNow = {x:g.x+g.w/2+tx-g.w*scale/2,y:g.y+g.h/2+ty-g.h*scale/2,w:g.w*scale,h:g.h*scale};
+  }
+  // The glass outline from #screen-glass-contour, in stage pixels.
+  const contour = [['M',.096,.052],['Q',.5,-.035,.904,.052],['Q',.944,.06,.948,.133],['L',.996,.9],['Q',1,.982,.953,.99],
+    ['Q',.5,1.002,.047,.99],['Q',0,.982,.004,.9],['L',.052,.133],['Q',.056,.06,.096,.052]];
+  function glassPath({x,y,w,h}) {
+    return `path("${contour.map(([command,...n]) => command+n.map((v,i) => (i%2 ? y+v*h : x+v*w).toFixed(1)).join(' ')).join('')}Z")`;
+  }
   function measure() {
     document.documentElement.classList.toggle('scroll-flat',reduce.matches);
     if (reduce.matches) drawTitleDepth(0);
@@ -332,12 +459,23 @@
       }
       if (zone.city) {
         zone.travel = (zone.items.length + .2) * Math.max(380,innerHeight*.64);
-        zone.el.style.setProperty('--travel',zone.travel+'px');
+        // With the hand-off, the street sticks while the TV is still zooming: it overlaps the
+        // TV section by one stage plus the zoom, and its camera starts a little behind zero.
+        const tv = reduce.matches ? null : zones.find(other => other.zoom);
+        zone.lead = tv ? tv.zoom : 0;
+        zone.el.classList.toggle('has-handoff',Boolean(tv));
+        zone.el.style.marginTop = tv ? -(tv.stage.clientHeight+tv.zoom)+'px' : '';
+        zone.el.style.setProperty('--travel',(zone.travel+zone.lead)+'px');
+        if (!tv) Object.assign(zone.cityStage.style,{visibility:'',clipPath:'',opacity:''});
         zone.city.resize();
       }
       if (zone.stage) {
-        zone.step = Math.max(600,zone.stage.clientHeight*1.18);
-        zone.travel = (zone.items.length-1+.85)*zone.step;
+        // Touch screens get a shorter channel dial: about half a screen per game.
+        zone.step = coarse.matches ? Math.max(380,zone.stage.clientHeight*.6) : Math.max(600,zone.stage.clientHeight*1.18);
+        zone.channelTravel = (zone.items.length-1+.85)*zone.step;
+        zone.zoom = reduce.matches || !zones.some(other => other.city) ? 0 : Math.round(zone.stage.clientHeight*.9);
+        zone.travel = zone.channelTravel+zone.zoom;
+        measureGlass(zone);
         if (reduce.matches) resetTVSelector(zone,zone.selected);
         zone.el.style.setProperty('--travel',zone.travel+'px');
       }
@@ -358,6 +496,7 @@
     }
     const rect = zone.el.getBoundingClientRect();
     if (rect.bottom < 0 || rect.top > innerHeight) {
+      if (zone.stage) drawHandoff(zone,rect.bottom < 0 ? 1 : 0);
       if (zone.stage) {
         const index = rect.bottom < 0 ? zone.items.length-1 : 0;
         if (zone.selected !== index || zone.guide !== index || zone.flight) resetTVSelector(zone,index);
@@ -365,9 +504,22 @@
       return;
     }
     if (zone.city) {
-      zone.city.draw(clamp((navHeight-rect.top)/zone.travel));
+      if (zone.lead) {
+        // Until the street sticks it is hidden under the TV; then it shows through the glass.
+        const stuck = rect.top <= navHeight+.5;
+        const tv = zones.find(other => other.zoom);
+        const p = stuck ? tv.handoff ?? 1 : 0;
+        const style = zone.cityStage.style;
+        style.visibility = stuck ? '' : 'hidden';
+        style.opacity = stuck && p < .12 ? String(p/.12) : '';
+        style.clipPath = stuck && p < 1 ? glassPath(tv.glassNow) : '';
+        if (!stuck) return;
+      }
+      zone.city.draw(Math.min(1,(navHeight-rect.top-zone.lead)/zone.travel));
     } else if (zone.stage) {
-      drawTVSelector(zone,navHeight-rect.top);
+      const distance = navHeight-rect.top;
+      if (zone.zoom) drawHandoff(zone,clamp((distance-zone.channelTravel)/zone.zoom));
+      drawTVSelector(zone,Math.min(distance,zone.channelTravel));
     }
   }
   function update() {
@@ -392,7 +544,7 @@
     }
     if (zone.city && !reduce.matches) {
       const progress = zone.city.focusProgress(zone.items.indexOf(item));
-      scrollTo({top:scrollY + zone.el.getBoundingClientRect().top - navHeight + progress*zone.travel,behavior:'instant'});
+      scrollTo({top:scrollY + zone.el.getBoundingClientRect().top - navHeight + (zone.lead || 0) + progress*zone.travel,behavior:'instant'});
       update();
       return;
     }

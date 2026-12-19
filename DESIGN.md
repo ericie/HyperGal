@@ -103,6 +103,12 @@ typography:
     fontWeight: 400
     lineHeight: 0.9
     letterSpacing: "0"
+  arcade-tv-title:
+    fontFamily: 'Bungee, "Public Sans", sans-serif'
+    fontSize: "clamp(30px, 10.4vw, 50px)"
+    fontWeight: 400
+    lineHeight: 0.95
+    letterSpacing: "0"
   arcade-section-name:
     fontFamily: '"Public Sans", sans-serif'
     fontSize: "14px"
@@ -545,6 +551,18 @@ Each native (800 × 600) canvas has a provenance-recorded (1200 × 900) still PN
 The current landing has a 44px Pause/Play text button in its top navigation, with a synchronized accessible name; the Hypermedia Club link replaces the back arrow. The controller preserves SVG children for `data-icon` controls while keeping text labels functional in the standalone studies. All fifteen cards use native films and provenance-recorded PNG fallbacks, with the existing games / `"wip": false` / not-rejected filter. The static original wall and individual studies retain all fifteen PNG fallbacks and ordinary work links without JavaScript. On the landing, fallback images and links survive native-controller failure; without JavaScript, its noscript link leads to the Selected Games collection.
 
 The (1200 × 900), (60,326-byte) `assets/asteroids-attract.png` is a native render at the (11s) completed title, including the constant `0¢ TO PLAY`. Embedded origin metadata and `assets/prompts.json` record its provenance. The landing cleanup retains dark skip-link text on lime during hover. The current Games/About frame is monochrome, with no loaded background patterns. The four SVG floor assets, `assets/linoleum.svg` and `scripts/build-arcade-patterns.mjs` remain unused historical materials; their original and lowered-placement reviews stay in `.impeccable/review/arcade-patterns/` and `.impeccable/review/arcade-carpet-lowered/`. Current style authority is `.impeccable/surfaces/issues-arcade-monochrome.md`. The local brief is `.impeccable/surfaces/issues-landing-strip-copy.md`; the cleanup captures plus `checks.json` are in `.impeccable/review/landing-strip-copy/`. The earlier cursive sign and captioned unhoused-screen revisions are retained as historical evidence in `.impeccable/review/arcade-cursive-neon/` and `.impeccable/review/arcade-unhoused/`. The earlier framed uppercase sign is recorded in `.impeccable/review/arcade-neon-scroll/` as historical evidence. The prior sign revision’s lettering without a surrounding box, hidden work-name captions, stronger smooth pulse, and scroll layering are recorded in `.impeccable/review/arcade-neon-no-box/checks.json` and nine desktop/mobile/small high, low and overlap captures. Checks pass rim absence, six letter paths, the 3.2s .4–1 pulse, accessible names without visible captions, sticky layering, dimming and reversal, shared pause, covered-sign suspension and reduced motion, with no overflow or browser errors. That revision’s finish review returned ship after inspecting all nine captures, with no material fixes. Current four-zone layout and full fade evidence is in `.impeccable/review/arcade-scroll-zones/` and `.impeccable/surfaces/issues-arcade-scroll-zones.md`.
+
+### TV selector, channel change and city hand-off
+
+Portrait phones (max-width 700px, portrait) stack the selected work's name, the TV and the thumbnail row as one centered group. The name is the work's own title in `arcade-tv-title` (white, two-line box, `aria-hidden`; the link keeps the accessible name) and appears nowhere else. The set is 118% of the stage width so its bezel bleeds off both edges and the glass spans the phone. Touch screens use a shorter channel dial (about 0.6 stage heights per work).
+
+Every channel change, at all sizes, opens the new picture from a bright scan line (scaleY .012 → 1, 300ms) through a 260ms static burst clipped to the glass; on portrait phones the title resolves from shuffled glyphs. A sideways swipe on the set, or a touch tap on a thumbnail, changes the picture at once while the cursor glides after it. Reduced motion and Pause remove the flip, static and shuffle.
+
+Past the last channel the set flies at the viewer until its glass covers the stage, and the city street, already moving, shows through the glass contour (`clip-path: path()` from `#screen-glass-contour`) and takes over on the same frame. Reduced motion keeps the separate flat sections.
+
+City signs carry the title-trace red: a 6px Ground mat and 1px `--arcade-red` frame, standing on two 3px red posts whose length is computed so they meet the street at every depth. Street linework is thinned to `max(1, 1.6 − z·.06)`px.
+
+Arcade pages use `arcade/assets/favicon.svg` (the sign's own A with its red echo), a 32px PNG and a 180px apple-touch icon; the landing's share card is `og-arcade.jpg`, a still of the opening at 1200×630.
 
 ### Pause and flat player controls
 

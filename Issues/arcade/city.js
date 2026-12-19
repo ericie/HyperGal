@@ -19,6 +19,11 @@ window.ArcadeCity = function createArcadeCity(stage, items) {
     canvas.width = Math.round(width * density);
     canvas.height = Math.round(height * density);
     ctx.setTransform(density, 0, 0, density, 0, 0);
+    // A billboard's centre always sits .95 stage-heights above the street in its own
+    // unscaled units, so one post length per sign meets the ground at every depth.
+    const billboard = Math.min(width * .68, height * .97);
+    for (const item of items) item.style.width = billboard + 'px';
+    for (const item of items) item.style.setProperty('--post', Math.max(0, height * .95 - item.offsetHeight / 2) + 'px');
     lastPosition = undefined;
     draw(0);
   }
@@ -57,7 +62,7 @@ window.ArcadeCity = function createArcadeCity(stage, items) {
       ctx.moveTo(...point(x, 0, 48));
       ctx.lineTo(...point(x, 0, .5));
     }
-    for (let z = .5 + (.36 - (camera + .5) % .36); z < 48; z += .36) {
+    for (let z = .5 + (.36 - ((camera + .5) % .36 + .36) % .36); z < 48; z += .36) {
       ctx.moveTo(...point(-1.6, 0, z));
       ctx.lineTo(...point(1.6, 0, z));
     }
@@ -75,7 +80,7 @@ window.ArcadeCity = function createArcadeCity(stage, items) {
         const setback = .96 + (seed % 4) * .085;
         const red = Math.round(232 - Math.min(z, 40) * 2.2);
         ctx.strokeStyle = `rgb(${red} 48 48)`;
-        ctx.lineWidth = Math.max(1, 2.5 - z * .09);
+        ctx.lineWidth = Math.max(1, 1.6 - z * .06);
         const top = heights[seed % heights.length];
         block(side, setback, .74, top, 0, z, back);
         if (seed % 3 !== 0) block(side, setback - .25, .48, .28 + seed % 4 * .11, 0, z, back - .12);
@@ -88,7 +93,6 @@ window.ArcadeCity = function createArcadeCity(stage, items) {
     lastPosition = progress;
     const camera = route * progress;
     drawStreet(camera);
-    const billboard = Math.min(width * .68, height * .97);
     items.forEach((item, index) => {
       const depth = firstGame + index * spacing - camera;
       if (depth < .1 || depth > 9) {
@@ -99,7 +103,6 @@ window.ArcadeCity = function createArcadeCity(stage, items) {
       const x = side * width * .395 / depth;
       const y = -height * .09 / depth;
       item.style.transform = `translate(${x}px,${y}px) scale(${1/depth}) translate(-50%,-50%)`;
-      item.style.width = billboard + 'px';
       item.style.opacity = Math.min(1, (9 - depth) / 2);
       item.style.zIndex = items.length - index;
     });

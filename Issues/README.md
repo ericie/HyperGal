@@ -754,6 +754,19 @@ Anybody remains the player-title face and Public Sans the utility face. All
 five families and their licenses are self-hosted. Nothing loads from an
 external font service.
 
+## Mobile pass (December 2026)
+
+User-directed after a mobile review for an Awwwards submission:
+
+- **TV selector, portrait phones.** Name above (the work's own title, user-approved for portrait phones only), set bleeding past both edges, thumbnails directly below. Touch screens scroll about half as far per channel.
+- **Channel change.** Scan-line open, static burst and (portrait) title shuffle on every change. Swipe sideways on the set to change channel; touch taps on thumbnails change the picture at once.
+- **TV → city hand-off.** After the last channel the set zooms until its glass is the screen; the street, already moving, is seen through the glass and takes over seamlessly. Reduced motion keeps the flat layout.
+- **City.** Signs framed in the title-trace red and stood on posts that meet the street at every depth; thinner street lines; sign width is set on resize, not every frame.
+- **Intro.** Same sequence on phones in about 6.1s instead of 8.6s (timing is now custom properties).
+- **Icons and sharing.** SVG/PNG favicon, apple-touch icon and a 1200×630 share card with Open Graph tags; the landing's theme colour matches the nav.
+
+The nav's Pause/Play text button is unchanged by request history. Titles still come from `manifest.js` unchanged.
+
 ## Future issues
 
 Add a sibling folder with its own `index.html`, `meta.json`, and local assets,
