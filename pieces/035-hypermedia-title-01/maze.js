@@ -4,7 +4,7 @@
   'use strict';
   const DT = 1 / 120;
   const GRAVITY = 865;
-  const RETURN_TICKS = 86;
+  const PAN_TICKS = 216;
   const RELOAD_TICKS = 300;
   const WORD = 'HYPERMEDIA';
   const RUNNER = Object.freeze({ kind: 'runner' });
@@ -35,8 +35,7 @@
     return r;
   }
 
-  // Each score uses the same moving parts, so the material can travel intact
-  // between courses. Coordinates are fractions of the width and design-height units.
+  // The four layouts share the same set of mechanical parts. Coordinates are fractions of the width and design-height units.
   // Each row describes the two ends and the runner's preferred direction.
   const COURSES = [
     {
@@ -104,7 +103,10 @@
       spring: [0.57, 463, 0.73, 454, -1],
     },
   ];
-  const BOTTOM_EXITS = 5;
+  function ease(t) {
+    const u = clamp(t, 0, 1);
+    return u * u * u * (10 + u * (6 * u - 15));
+  }
 
   function layCourse(s) {
     const stock = { seed: (s.firstSeed ^ Math.imul(s.level + 1, 0x9e3779b9)) >>> 0 };
@@ -119,19 +121,12 @@
     const stride = s.firstSeed & 4 ? 3 : 1;
     const course = COURSES[((s.firstSeed % COURSES.length) + s.level * stride) % COURSES.length];
     s.courseName = course.name;
-    s.layoutTick = s.tick;
     s.rails = s.rails.filter(r => r.tier === undefined);
+    // Leave a clear landing apron for the passing hops on the destination line.
+    const routeY = y =>
+      s.rackY + 1.75 * s.size + ((y + lift - 210) / 450) * (s.travel - 4.5 * s.size);
     function deck(id, [a, y, b, z, drive], kind = 'rail') {
-      const r = rail(
-        s,
-        id,
-        X(a),
-        ((y + lift) * s.h) / 720,
-        X(b),
-        ((z + lift) * s.h) / 720,
-        drive * mirror,
-        kind
-      );
+      const r = rail(s, id, X(a), routeY(y), X(b), routeY(z), drive * mirror, kind);
       r.tier = y < 330 ? 0 : y < 475 ? 1 : 2;
       return r;
     }
@@ -168,89 +163,49 @@
     const w = Math.max(400, 720 * aspect),
       h = w / aspect,
       size = compact ? Math.min(w * 0.076, 52) : portrait ? 21 : 28;
-    const left = 0,
-      right = w;
-    const X = f => left + (right - left) * f;
-    const pitch = size * (compact ? 1.065 : 1.22),
-      center = X(0.505);
+    const pitch = size * (compact ? 1.065 : 1.22);
     const s = {
       w,
       h,
       size,
       compact,
+      pitch,
+      center: w / 2,
+      rackY: h * 0.2,
+      goalY: h * 0.75,
+      travel: h * 0.55,
       hardwareScale: compact ? size / 28 : 1,
       railWidth: compact ? size * 0.18 : 4,
-      left,
-      right,
-      center,
-      exitCounts: Array(BOTTOM_EXITS + 2).fill(0),
-      rackY: h * 0.227,
-      topY: 0,
-      bottomY: h,
+      level,
+      firstSeed: seed >>> 0,
       seed: seed >>> 0,
       tick: 0,
-      laps: 0,
-      hold: 0,
       releaseAt: -10000,
-      firstSeed: seed >>> 0,
-      level,
-      springReadyAt: 0,
+      springHits: 0,
+      phase: 'enter',
+      phaseAt: 0,
+      dockedAt: null,
+      camera: 0,
+      order: [],
+      moves: [],
       rails: [],
       bodies: [],
-      rockers: [],
-
-      springHits: 0,
-      recycled: 0,
+      behind: null,
     };
-
-    s.rackL = center - pitch * 5;
-    s.rackR = center + pitch * 5;
-    rail(s, 'shelf', s.rackL, s.rackY, s.rackR, s.rackY, 0, 'shelf');
-    // Open a gate in each side wall. The shelf crosses the frame, so even a
-    // heavy runner can finish its stride before it drops out of view.
-    for (const [i, x] of [left, right].entries()) {
-      const inward = i === 0 ? 1 : -1;
-      rail(s, 'wall-' + i, x, 0, x, h * 0.69, 0, 'wall');
-      rail(s, 'jamb-' + i, x, h * 0.82, x, h, 0, 'wall');
-      rail(
-        s,
-        'side-exit-' + i,
-        x + inward * w * 0.14,
-        h * 0.8,
-        x - inward * size * 1.3,
-        h * 0.82,
-        -inward,
-        'outlet'
-      );
-    }
-    const bay = w / BOTTOM_EXITS;
-    const halfGap = Math.min(bay * 0.44, Math.max(size * 1.24, bay * 0.21));
-    for (let i = 0; i < BOTTOM_EXITS; i++) {
-      const middle = (i + 0.5) * bay;
-      for (const side of [-1, 1]) {
-        rail(
-          s,
-          'floor-' + i + '-' + side,
-          middle + (side * bay) / 2,
-          h - size * 0.72,
-          middle + side * halfGap,
-          h - size * 0.28,
-          -side,
-          'outlet'
-        );
-      }
-    }
+    rail(s, 'upper', 0, s.rackY, w, s.rackY, 0, 'shelf');
+    rail(s, 'lower', 0, s.goalY, w, s.goalY, 0, 'goal');
+    rail(s, 'west-wall', 0, -h, 0, h, 0, 'wall');
+    rail(s, 'east-wall', w, -h, w, h, 0, 'wall');
     layCourse(s);
-
     for (let i = 0; i < WORD.length; i++) {
-      const slot = center + (i - 4.5) * pitch;
+      const slot = s.center + (i - 4.5) * pitch;
       s.bodies.push({
         i,
         letter: WORD[i],
         mass: MASS[WORD[i]],
         slot,
         x: slot,
-        y: -size,
+        y: s.rackY - size * (1.6 + ((i * 7) % 11) * 0.09),
         hw: size * 0.52,
         hh: size * 0.42,
         growth: 0,
@@ -258,7 +213,7 @@
         jumpAt: 0,
         vx: 0,
         vy: 0,
-        mode: 'queued',
+        mode: 'enter',
         drive: 0,
         support: null,
         speed: (portrait ? 93 : 147) * (0.83 + ((i * 7) % 11) * 0.04),
@@ -267,20 +222,18 @@
         stride: i * 0.71,
         lean: 0,
         facing: 1,
-        exit: -1,
-        exitTick: -1000,
-        passes: 0,
+        arrived: false,
         hits: 0,
         dropAt: 0,
-        settle: 0,
       });
     }
     const order = shuffle(s);
     let next = 1;
     for (const i of order) {
       s.bodies[i].dropAt = next;
-      next += 14 + Math.floor(random(s) * 22);
+      next += 4 + Math.floor(random(s) * 8);
     }
+    s.ahead = preview(s);
     return s;
   }
 
@@ -298,60 +251,79 @@
     return order;
   }
 
-  // Refit the live run when the viewport changes, keeping its random stream,
-  // runners, loaded spring and axle motion.
+  function preview(s) {
+    const next = {
+      w: s.w,
+      h: s.h,
+      rackY: s.rackY,
+      travel: s.travel,
+      size: s.size,
+      compact: s.compact,
+      firstSeed: s.firstSeed,
+      level: s.level + 1,
+      tick: 0,
+      rails: [],
+      railWidth: s.railWidth,
+      hardwareScale: s.hardwareScale,
+    };
+    layCourse(next);
+    return next;
+  }
+
   function resize(s, aspect, compact = aspect < 0.94) {
     if (Math.abs(s.w / s.h - aspect) < 1e-9 && s.compact === compact) return s;
     const next = create(aspect < 0.94, s.firstSeed, aspect, s.level, compact);
     for (const key of [
-      'seed',
       'tick',
-      'layoutTick',
-      'laps',
-      'hold',
+      'seed',
       'releaseAt',
-      'springReadyAt',
-      'springArmed',
+      'phase',
+      'phaseAt',
       'springHits',
-      'recycled',
+      'springReadyAt',
+      'order',
+      'moves',
+      'behind',
+      'dockedAt',
     ])
       next[key] = s[key];
+    if (s.dockedAt !== null) {
+      const oldRails = new Map(s.rails.map(r => [r.id, r]));
+      for (const r of next.rails) r.atDock = oldRails.get(r.id)?.atDock;
+    }
+    next.camera = (s.camera * next.h) / s.h;
     for (const [i, r] of next.rockers.entries()) {
       r.angle = s.rockers[i].angle;
       r.omega = s.rockers[i].omega;
     }
-    next.exitCounts = s.exitCounts.slice();
-    const sx = next.w / s.w,
-      sy = next.h / s.h;
     for (const [i, b] of next.bodies.entries()) {
-      const old = s.bodies[i];
-      const { slot, hw, speed } = b;
+      const old = s.bodies[i],
+        { slot, hw, speed } = b;
       Object.assign(b, old, { slot, hw, speed, hh: (old.hh * next.size) / s.size, support: null });
-      b.x = b.mode === 'loading' ? slot + (old.x - old.slot) * sx : old.x * sx;
-      b.y = old.y * sy;
-      if (b.mode === 'rack') {
+      b.x = (old.x * next.w) / s.w;
+      b.y = (old.y * next.h) / s.h;
+      if (b.mode === 'rack' || b.mode === 'enter') {
         b.x = slot;
-        b.y = next.rackY - b.hh - next.railWidth / 2;
+        if (b.mode === 'rack') b.y = feet(next, b, next.rackY);
       }
-      if (b.mode === 'loading') b.y = Math.min(b.y, next.rackY - b.hh - next.railWidth / 2);
+      if (b.arrived) {
+        b.x = next.center + ((old.x - s.center) * next.pitch) / s.pitch;
+        b.y = next.goalY - ((s.goalY - old.y) * next.size) / s.size;
+      }
+      b.x = clamp(b.x, b.hw + next.railWidth / 2, next.w - b.hw - next.railWidth / 2);
+      if (s.phase === 'run') b.y = Math.min(b.y, feet(next, b, next.goalY));
     }
     placeMachinery(next);
     return next;
   }
 
-  function drop(s, b) {
-    b.hh = s.size * 0.42;
-    b.mode = 'loading';
-    b.x = b.slot + (random(s) - 0.5) * s.size * 0.9;
-    b.y = s.topY - b.hh - 1;
-    b.vx = (random(s) - 0.5) * 34;
-    b.vy = 40 + random(s) * 80;
-    b.lean = 0;
-    b.support = null;
-    b.settle = 0;
-    b.growth = 0;
+  function feet(s, b, line) {
+    return line - b.hh - s.railWidth / 2;
   }
-
+  function phase(s, name) {
+    s.phase = name;
+    s.phaseAt = s.tick;
+  }
   function machinery(s) {
     for (const r of s.rockers) {
       // A lightly weighted axle rights an empty plank in either orientation.
@@ -362,6 +334,13 @@
   }
 
   function placeMachinery(s) {
+    // The receiving bridge is continuous. On departure its two wings slide
+    // under the central platform, opening the drops at both ends.
+    const upper = s.rails[0];
+    const span = s.w / 2 - (s.w / 2 - s.pitch * 5) * ease((s.tick - s.releaseAt) / 90);
+    const restored = s.dockedAt === null ? 0 : ease((s.tick - s.dockedAt) / 140);
+    const half = ['enter', 'ready'].includes(s.phase) ? s.w / 2 : span + (s.w / 2 - span) * restored;
+    placeRail(upper, s.center - half, s.rackY, s.center + half, s.rackY);
     const remaining = clamp((s.springReadyAt - s.tick) / RELOAD_TICKS, 0, 1);
     s.springArmed = remaining === 0;
     for (const r of s.rails) {
@@ -369,9 +348,13 @@
       // Late in a run the platforms telescope away in a downward wave.
       // The visible blade and the contact surface use the same endpoints.
       const elapsed = s.tick - s.releaseAt;
-      const t =
-        s.laps && s.releaseAt > s.layoutTick ? clamp((elapsed - 1440 - 58 * r.tier) / 120, 0, 1) : 0;
-      const open = 1 - t * t * (3 - 2 * t);
+      const t = ['run', 'sort', 'read', 'pan'].includes(s.phase)
+        ? clamp((elapsed - 1080 - 45 * r.tier) / 110, 0, 1)
+        : 0;
+      const open =
+        s.dockedAt === null
+          ? 1 - t * t * (3 - 2 * t)
+          : r.atDock + (1 - r.atDock) * ease((s.tick - s.dockedAt - 10 * r.tier) / 135);
       if (r.kind === 'rocker') {
         const dx = open * r.arm * Math.cos(r.angle),
           dy = open * r.arm * Math.sin(r.angle);
@@ -483,66 +466,136 @@
     return horizontal ? px : py;
   }
 
-  function active(b) {
-    return b.mode !== 'queued' && b.mode !== 'returning';
+  function startRun(s) {
+    phase(s, 'run');
+    s.releaseAt = s.tick;
+    let delay = 0;
+    for (const i of shuffle(s)) {
+      const b = s.bodies[i];
+      b.mode = 'maze';
+      b.growAfter = delay;
+      b.jumpAt = s.tick + delay + 55 + Math.floor(random(s) * 130);
+      b.facing = b.slot < s.center ? -1 : 1;
+      delay += 5 + Math.floor(random(s) * 9);
+    }
+  }
+
+  // Adjacent out-of-order runners exchange places. One jumps while the other
+  // runs underneath. Independent pairs can pass on the same beat.
+  function nextPass(s) {
+    s.moves = [];
+    for (let j = 0; j < s.order.length - 1; j++) {
+      if (s.order[j] < s.order[j + 1]) continue;
+      s.moves.push(j);
+      j++;
+    }
+    phase(s, s.moves.length ? 'sort' : 'read');
+  }
+
+  function choreography(s) {
+    const age = s.tick - s.phaseAt;
+    if (s.phase === 'sort') {
+      const t = Math.min(1, age / 76);
+      const across = ease((t - 0.23) / 0.53);
+      const lift = ease(t / 0.23) * (1 - ease((t - 0.76) / 0.24));
+      for (const j of s.moves) {
+        const a = s.bodies[s.order[j]],
+          b = s.bodies[s.order[j + 1]];
+        const x = s.bodies[j].slot;
+        a.x = x + across * s.pitch;
+        b.x = x + (1 - across) * s.pitch;
+        a.y = feet(s, a, s.goalY) - lift * s.size * (1.16 + 0.24 * Math.sin(Math.PI * across));
+        b.y = feet(s, b, s.goalY);
+        a.facing = 1;
+        b.facing = -1;
+        a.stride += DT * 18;
+        b.stride += DT * 22;
+        if (t === 1) [s.order[j], s.order[j + 1]] = [s.order[j + 1], s.order[j]];
+      }
+      if (t === 1) nextPass(s);
+    } else if (s.phase === 'read') {
+      for (const b of s.bodies) {
+        b.growth = 1 - ease(age / 37);
+        b.hh = s.size * (0.42 + 0.12 * b.growth);
+        b.x = b.slot;
+        b.y = feet(s, b, s.goalY);
+      }
+      if (age >= 214) phase(s, 'pan');
+    } else if (s.phase === 'pan') {
+      s.camera = s.travel * ease(age / PAN_TICKS);
+      if (age >= PAN_TICKS) {
+        // Rebase by exactly the distance the camera moved. Keep the actual
+        // runners and the previous page, whose tail is still in the viewport.
+        s.behind = {
+          rails: s.rails,
+          w: s.w,
+          h: s.h,
+          hardwareScale: s.hardwareScale,
+          springArmed: s.springArmed,
+        };
+        s.level++;
+        s.camera = 0;
+        s.releaseAt = -10000;
+        s.dockedAt = null;
+        s.rails = s.rails.filter(r => r.tier === undefined).concat(s.ahead.rails);
+        s.rockers = s.ahead.rockers;
+        s.pad = s.ahead.pad;
+        s.courseName = s.ahead.courseName;
+        s.springReadyAt = s.tick;
+        s.springArmed = true;
+        s.ahead = preview(s);
+        for (const b of s.bodies) {
+          b.mode = 'rack';
+          b.arrived = false;
+          b.support = null;
+          b.y = feet(s, b, s.rackY);
+          b.vx = 0;
+          b.vy = 0;
+        }
+        phase(s, 'ready');
+        placeMachinery(s);
+      }
+    }
   }
 
   function step(s) {
     s.tick++;
-    if (s.bodies.every(b => b.mode === 'rack')) {
-      if (s.hold === 79 && s.laps > 0) {
-        s.level++;
-        layCourse(s);
-      }
-      if (++s.hold === 240) {
-        s.releaseAt = s.tick;
-        s.hold = 0;
-        s.laps++;
-        let delay = 0;
-        for (const i of shuffle(s)) {
-          const b = s.bodies[i];
-          b.mode = 'maze';
-          b.growAfter = delay;
-          b.jumpAt = s.tick + delay + 65 + Math.floor(random(s) * 210);
-          b.facing = b.slot < s.center ? -1 : 1;
-          delay += 9 + Math.floor(random(s) * 17);
-        }
-      }
-    } else s.hold = 0;
+    if (['sort', 'read', 'pan'].includes(s.phase)) {
+      machinery(s);
+      choreography(s);
+      return;
+    }
+    if (s.phase === 'ready') {
+      if (s.tick - s.phaseAt < 170) return;
+      startRun(s);
+    }
     machinery(s);
+    const landed = s.bodies.filter(b => b.arrived).sort((a, b) => a.x - b.x || a.i - b.i);
+    landed.forEach((b, i) => {
+      b.mark = s.center + (i - (landed.length - 1) / 2) * s.pitch;
+    });
     for (const b of s.bodies) {
-      if (b.mode === 'queued' || b.mode === 'returning') {
-        if (
-          (b.mode === 'queued' && s.tick >= b.dropAt) ||
-          (b.mode === 'returning' && s.tick - b.exitTick >= RETURN_TICKS)
-        )
-          drop(s, b);
-        continue;
-      }
-      if (b.mode === 'rack') continue;
+      if (b.mode === 'rack' || (b.mode === 'enter' && s.tick < b.dropAt)) continue;
       const support = b.support;
       b.support = null;
-      if (b.mode === 'loading') b.vx += ((b.slot - b.x) * 50 - b.vx * 11) * DT;
       if (b.mode === 'maze') {
-        b.growth = clamp((s.tick - s.releaseAt - b.growAfter) / 75, 0, 1);
+        b.growth = clamp((s.tick - s.releaseAt - b.growAfter) / 55, 0, 1);
         b.hh = s.size * (0.42 + 0.12 * b.growth);
-      }
-      if (support && b.mode === 'maze') {
-        let drive = b.drive;
-        if (support.kind === 'shelf') drive = b.slot < s.center ? -1 : 1;
-        if (drive) {
-          b.facing = drive;
-          const target = drive * b.speed * b.growth;
-          b.vx += clamp(target - b.vx, -DT * 630, DT * 630);
-        }
-        if (
-          b.growth === 1 &&
-          s.tick >= b.jumpAt &&
-          ['rail', 'rocker', 'shelf', 'runner'].includes(support.kind)
-        ) {
-          b.vy = -155 - 95 * random(s);
-          b.vx += b.facing * b.speed * (0.18 + 0.35 * random(s));
-          b.jumpAt = s.tick + 105 + Math.floor(random(s) * 330);
+        if (b.arrived) {
+          const target = clamp((b.mark - b.x) * 10, -b.speed * 1.4, b.speed * 1.4);
+          b.vx += clamp(target - b.vx, -8, 8);
+          if (Math.abs(target) > 3) b.facing = Math.sign(target);
+        } else if (support) {
+          const drive = support.kind === 'shelf' ? (b.slot < s.center ? -1 : 1) : b.drive;
+          if (drive) {
+            b.facing = drive;
+            b.vx += clamp(drive * b.speed * b.growth - b.vx, -DT * 630, DT * 630);
+          }
+          if (b.growth === 1 && s.tick >= b.jumpAt && support.kind !== 'goal') {
+            b.vy = -155 - 95 * random(s);
+            b.vx += b.facing * b.speed * (0.18 + 0.35 * random(s));
+            b.jumpAt = s.tick + 105 + Math.floor(random(s) * 330);
+          }
         }
       }
       b.vy = Math.min(b.vy + GRAVITY * DT, 570);
@@ -560,39 +613,28 @@
       let residual = 0;
       if (pass < 96)
         for (const b of s.bodies) {
-          if (!active(b) || b.mode === 'rack') continue;
+          if (b.mode === 'rack') continue;
           for (const r of s.rails) {
             if (r.open !== 0) residual = Math.max(residual, hitRail(b, r));
           }
         }
       for (let i = 0; i < s.bodies.length; i++) {
         const a = s.bodies[i];
-        if (!active(a)) continue;
         for (let j = i + 1; j < s.bodies.length; j++)
-          if (active(s.bodies[j])) residual = Math.max(residual, bump(a, s.bodies[j]));
+          residual = Math.max(residual, bump(a, s.bodies[j]));
       }
       if (residual < 0.006) break;
     }
 
     for (const b of s.bodies) {
-      if (b.support && b.fallSpeed > 140 && (b.mode === 'loading' || b.mode === 'maze')) {
+      if (b.support && b.fallSpeed > 140 && (b.mode === 'enter' || b.mode === 'maze')) {
         b.landTick = s.tick;
         b.impact = Math.min(0.13, b.fallSpeed / 3400);
       }
-      if (b.mode === 'loading') {
-        if (
-          b.support?.kind === 'shelf' &&
-          Math.abs(b.vy) < 15 &&
-          Math.abs(b.x - b.slot) < 0.35 &&
-          ++b.settle > 6
-        ) {
-          b.mode = 'rack';
-          b.x = b.slot;
-          b.y = s.rackY - b.hh - s.railWidth / 2;
-          b.vx = b.vy = 0;
-          b.lean = 0;
-        }
-        continue;
+      if (b.mode === 'enter' && b.support?.kind === 'shelf' && Math.abs(b.vy) < 25) {
+        b.mode = 'rack';
+        b.y = feet(s, b, s.rackY);
+        b.vx = b.vy = 0;
       }
       if (b.mode !== 'maze') continue;
       const r = b.support;
@@ -600,32 +642,37 @@
         s.springArmed = false;
         s.springReadyAt = s.tick + RELOAD_TICKS;
         b.vy = -345 / Math.sqrt(b.mass);
-        b.vx = s.pad.drive * (s.right - s.left) * 0.57;
+        b.vx = s.pad.drive * s.w * 0.57;
 
         b.support = null;
         s.springHits++;
       }
-      let exit = -1;
-      if (b.x + b.hw < 0) exit = BOTTOM_EXITS;
-      else if (b.x - b.hw > s.w) exit = BOTTOM_EXITS + 1;
-      else if (b.y - b.hh > s.h)
-        exit = clamp(Math.floor((b.x / s.w) * BOTTOM_EXITS), 0, BOTTOM_EXITS - 1);
-      if (exit !== -1) {
-        s.exitCounts[exit]++;
-        b.exit = exit;
-        b.exitTick = s.tick;
-        b.mode = 'returning';
-        b.support = null;
-        b.passes++;
-        s.recycled++;
+      if (r?.kind === 'goal' || (r === RUNNER && b.y > s.goalY - s.size * 2.4)) b.arrived = true;
+    }
+    if (s.phase === 'enter' && s.bodies.every(b => b.mode === 'rack')) phase(s, 'ready');
+    if (
+      landed.length === WORD.length &&
+      landed.every(b => Math.abs(b.x - b.mark) < 0.6 && Math.abs(b.y - feet(s, b, s.goalY)) < 0.6)
+    ) {
+      s.dockedAt = s.tick;
+      for (const r of s.rails) r.atDock = r.open;
+      s.order = landed.map(b => b.i);
+      for (const b of landed) {
+        b.mode = 'line';
+        b.x = b.mark;
+        b.y = feet(s, b, s.goalY);
+        b.vx = b.vy = 0;
+        b.lean = 0;
       }
+      nextPass(s);
     }
   }
 
   function poke(s, x, y) {
+    if (s.phase !== 'run') return;
     let hit = false;
     for (const b of s.bodies) {
-      if (b.mode !== 'maze') continue;
+      if (b.mode !== 'maze' || b.arrived) continue;
       const dx = b.x - x,
         dy = b.y - y,
         range = s.size * 2.5;
@@ -645,7 +692,7 @@
     }
   }
 
-  const api = { create, resize, step, poke, DT, RETURN_TICKS, RELOAD_TICKS };
+  const api = { create, resize, step, poke, DT, PAN_TICKS, RELOAD_TICKS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HypermediaMaze = api;
 })(globalThis);

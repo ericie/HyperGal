@@ -440,8 +440,8 @@ window.HMC_MANIFEST = {
       "type": "interactive",
       "rating": 30,
       "thumbnail": "thumbnail.png",
-      "description": "HYPERMEDIA gathers on a low shelf, sprouts legs, and runs through four changing courses. Five floor openings and two side gates return the letters to the top.",
-      "updated": "2026-12-19"
+      "description": "Ten letters scatter through a mechanical maze and hop back into HYPERMEDIA on the platform below. The camera descends with the word into the next course.",
+      "updated": "2026-12-20"
     },
     {
       "slug": "036-hypermedia-title-02",
