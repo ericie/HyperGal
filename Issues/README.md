@@ -765,6 +765,8 @@ User-directed after a mobile review for an Awwwards submission:
 - **Intro.** Same sequence on phones in about 6.1s instead of 8.6s (timing is now custom properties).
 - **Icons and sharing.** SVG/PNG favicon, apple-touch icon and a 1200×630 share card with Open Graph tags; the landing's theme colour matches the nav.
 
+- **Stacked machines.** Portrait phones show the opening cabinets one at a time at `min(78vw,60svh)`, stacked down the page in front of the sign. Each turns square to the viewer as it crosses the middle and leans away as it leaves; neighbours lean opposite ways. Wider and landscape screens keep the group of three.
+- **TV signal.** `arcade/signal.js` fills the TV stage with video feedback: bands in the shape of the glass, each holding the 64x48 frame it was born with, widening off the screen. A channel change speeds them up, so the old channel can be seen leaving. Paused and reduced motion hold a still set of bands; nothing runs off screen.
 - **Cabinet screens in Safari.** WebKit ignores SVG transforms on a canvas inside `foreignObject`, so the opening cabinets' films floated off their monitor faces on iPhone. Each screen is now an HTML plane between two SVG layers (faces below the monitor, then rim, hood, marquee, roof and near side above), transformed with the same matrix in `cqw` units (one viewBox unit = 1cqw of the cabinet). Paint order and occlusion are unchanged; checked in WebKit and Chrome.
 
 The nav's Pause/Play text button is unchanged by request history. Titles still come from `manifest.js` unchanged.

@@ -21,6 +21,9 @@
   const ratios = {'016-up-mario':'3/4','058-micro-tetris':'3/2','059-moon-orchard':'16/9'};
   const bySlug = new Map(pieces.map(piece => [piece.slug,piece]));
   const zones = [];
+  // The glass outline from #screen-glass-contour, as fractions of its box.
+  const contour = [['M',.096,.052],['Q',.5,-.035,.904,.052],['Q',.944,.06,.948,.133],['L',.996,.9],['Q',1,.982,.953,.99],
+    ['Q',.5,1.002,.047,.99],['Q',0,.982,.004,.9],['L',.052,.133],['Q',.056,.06,.096,.052]];
   const sectionNames = {entry:'Arcade cabinets',carousel:'TV game selector',city:'Arcade city'};
   let imageIndex = 0;
   function makeWork(piece) {
@@ -163,7 +166,8 @@
     if (focusedScreen) zone.items[index].querySelector('a').focus({preventScroll:true});
     const animate = changed && motionOn();
     setTVTitle(zone,zone.items[index].querySelector('a').getAttribute('aria-label'),animate && portrait.matches);
-    if (animate) flipChannel(zone,zone.items[index]);
+    if (animate) { flipChannel(zone,zone.items[index]); zone.signal?.kick(5); }
+    else if (changed) zone.signal?.refresh();
   }
 
   // A channel change: the new picture opens from a bright scan line through a burst of static.
@@ -293,6 +297,16 @@
       if (performance.now()-(zone.swiped || 0) < 600) { event.preventDefault(); event.stopPropagation(); }
     },true);
     resetTVSelector(zone,0);
+    zone.signal = window.ArcadeSignal(stage,{
+      contour,glass:() => zone.glassNow,moving:motionOn,
+      source() {
+        const item = zone.items[zone.selected], film = item.querySelector('canvas'), still = item.querySelector('img');
+        if (film?.width > 1 && item.querySelector('.attract-ready')) return film;
+        // Nothing until a picture has loaded: a band keeps its first copy for its whole trip.
+        return [still,zone.buttons[zone.selected].querySelector('img')].find(image => image.complete && image.naturalWidth);
+      }
+    });
+    stage.addEventListener('load',() => zone.signal.wake(),true);
   }
 
   function resetTVSelector(zone,index) {
@@ -433,6 +447,7 @@
     zone.screen.style.transformOrigin = `${glass.x+glass.w/2-(box.left-stage.left)}px ${glass.y+glass.h/2-(box.top-stage.top)}px`;
     zone.handoff = undefined;
     drawHandoff(zone,0);
+    zone.signal.resize();
   }
   function drawHandoff(zone,p) {
     if (!zone.glass || p === zone.handoff) return;
@@ -445,10 +460,8 @@
     zone.strip.style.opacity = zone.title.style.opacity = fade;
     zone.stage.classList.toggle('tv-handoff',p > 0);
     zone.glassNow = {x:g.x+g.w/2+tx-g.w*scale/2,y:g.y+g.h/2+ty-g.h*scale/2,w:g.w*scale,h:g.h*scale};
+    if (!motionOn()) zone.signal?.wake();
   }
-  // The glass outline from #screen-glass-contour, in stage pixels.
-  const contour = [['M',.096,.052],['Q',.5,-.035,.904,.052],['Q',.944,.06,.948,.133],['L',.996,.9],['Q',1,.982,.953,.99],
-    ['Q',.5,1.002,.047,.99],['Q',0,.982,.004,.9],['L',.052,.133],['Q',.056,.06,.096,.052]];
   function glassPath({x,y,w,h}) {
     return `path("${contour.map(([command,...n]) => command+n.map((v,i) => (i%2 ? y+v*h : x+v*w).toFixed(1)).join(' ')).join('')}Z")`;
   }
@@ -463,7 +476,10 @@
           const style = getComputedStyle(item);
           return [parseFloat(style.getPropertyValue('--angle')),parseFloat(style.getPropertyValue('--turn'))];
         });
-        zone.drawings.forEach((draw,i) => draw(zone.angles[i][0]));
+        // Portrait phones stack the machines; each one turns with its own trip up the screen.
+        zone.stacked = portrait.matches;
+        zone.centers = zone.items.map(item => item.offsetTop+item.offsetHeight*.3);
+        zone.drawings.forEach((draw,i) => draw(zone.stacked ? stackedAngle(zone,i,0) : zone.angles[i][0]));
         // Include the projected bottom corners when measuring the last cabinet to clear the nav.
         zone.travel = Math.ceil(Math.max(...zone.items.map(item => {
           const speed = Number(getComputedStyle(item).getPropertyValue('--pace'));
@@ -496,13 +512,21 @@
     }
     update();
   }
+  // Zero (square to the viewer) as a machine crosses the middle of the stage, leaning
+  // one way as it arrives and the other as it leaves. Neighbours lean opposite ways.
+  function stackedAngle(zone,index,distance) {
+    if (reduce.matches) return index%2 ? 18 : -18;
+    const offset = (zone.centers[index]-distance)/hero.offsetHeight-.5;
+    return (index%2 ? 1 : -1)*Math.max(-30,Math.min(30,offset*62));
+  }
   function drawZone(zone) {
     if (zone.kind === 'entry') {
       const distance = Math.min(zone.travel,Math.max(0,navHeight-runway.getBoundingClientRect().top));
       zone.el.style.setProperty('--exit-scroll',distance+'px');
-      const rise = clamp(distance/hero.offsetHeight);
+      const rise = clamp(distance/(zone.stacked ? zone.travel : hero.offsetHeight));
       drawTitleDepth(rise);
       zone.drawings.forEach((draw,i) => {
+        if (zone.stacked) { draw(stackedAngle(zone,i,distance)); return; }
         const [start,turn] = zone.angles[i];
         draw(start+turn*rise);
       });
@@ -552,7 +576,8 @@
   function revealFocus(zone,item) {
     if (!item) return;
     if (zone.kind === 'entry' && !reduce.matches) {
-      scrollTo({top:scrollY + runway.getBoundingClientRect().top - navHeight,behavior:'instant'});
+      const center = zone.stacked ? Math.max(0,zone.centers[zone.items.indexOf(item)]-hero.offsetHeight/2) : 0;
+      scrollTo({top:scrollY + runway.getBoundingClientRect().top - navHeight + center,behavior:'instant'});
       update();
       return;
     }
@@ -586,6 +611,7 @@
   function syncMotion() {
     const enabled = motionEnabled();
     document.documentElement.classList.toggle('crt-enabled',enabled);
+    zones.forEach(zone => zone.signal?.wake());
     if (!enabled) {
       finishIntro();
       document.querySelectorAll('.crt-starting').forEach(link => link.classList.remove('crt-starting'));

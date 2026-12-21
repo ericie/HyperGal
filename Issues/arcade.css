@@ -301,6 +301,8 @@ h1{margin:0;line-height:1}
   .crt-enabled .tv-cursor {animation:selector-blink 1050ms steps(1,end) infinite}
   @keyframes selector-blink {0%,100% {opacity:1} 65% {opacity:.24}}
 }
+.tv-signal {position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
+.scroll-flat .zone--carousel .zone-sticky {position:relative;top:0}
 .tv-mount {touch-action:pan-y}
 .tv-static {
   position:absolute;z-index:4;left:10.666667%;top:8.095238%;width:78.666667%;height:84.285714%;
@@ -319,6 +321,7 @@ h1{margin:0;line-height:1}
     font:400 clamp(30px,10.4vw,50px)/.95 Bungee,'Public Sans',sans-serif;
     text-align:center;text-transform:uppercase;text-wrap:balance;color:#fff;
     font-variant-numeric:tabular-nums;
+    -webkit-text-stroke:10px #000;paint-order:stroke fill;stroke-linejoin:round;
   }
   .tv-mount {height:auto;container-type:inline-size;overflow:visible}
   /* The set leans past both edges so the picture itself spans the phone. */
@@ -348,6 +351,24 @@ h1{margin:0;line-height:1}
   .zone--entry .cabinet {left:-6.3%;top:55%;width:30.6%}
   .zone--entry .cabinet:nth-child(2) {left:32.05%;top:59%;width:36.9%}
   .zone--entry .cabinet:nth-child(3) {left:78.5%;top:68%;width:27%}
+}
+/* Portrait phones: one big machine at a time, stacked down the page in front of the sign. */
+@media (max-width:700px) and (orientation:portrait) {
+  .arcade-page {
+    --machine:min(78vw,60svh);--machine-first:calc((100svh - var(--nav-height,53px)) * .5);
+    --machine-step:calc(var(--machine) * 1.76 + 7svh);
+  }
+  .marquee-face {top:3svh;height:calc((100svh - var(--nav-height,53px)) * .62)}
+  .zone--entry .zone-works {width:100%}
+  .zone--entry .cabinet:nth-child(n) {
+    --pace:1;--cabinet-stroke:1.5px;
+    left:calc(50% - var(--machine) / 2);width:var(--machine);
+    top:calc(var(--machine-first) + var(--machine-step) * var(--place,0));
+  }
+  .zone--entry .cabinet:nth-child(2) {--place:1}
+  .zone--entry .cabinet:nth-child(3) {--place:2}
+  .intro-playing .cabinet:first-child {--arrival-lag:0ms}
+  .scroll-flat .entrance {height:calc(var(--machine-first) + var(--machine-step) * 3)}
 }
 .scroll-flat .zone--carousel {height:auto}
 .scroll-flat .zone-sticky {position:static;height:auto;overflow:visible;display:block}
