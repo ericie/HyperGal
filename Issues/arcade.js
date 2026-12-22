@@ -476,19 +476,24 @@
           const style = getComputedStyle(item);
           return [parseFloat(style.getPropertyValue('--angle')),parseFloat(style.getPropertyValue('--turn'))];
         });
-        // Portrait phones stack the machines; each one turns with its own trip up the screen.
-        zone.stacked = portrait.matches;
-        zone.centers = zone.items.map(item => item.offsetTop+item.offsetHeight*.3);
-        zone.drawings.forEach((draw,i) => draw(zone.stacked ? stackedAngle(zone,i,0) : zone.angles[i][0]));
+        // Portrait phones let the machines ride the page scroll; elsewhere each one rises at
+        // its own pace, set here as one transform per machine (no inherited variable).
+        zone.native = portrait.matches && !reduce.matches;
+        zone.paces = zone.items.map(item => Number(getComputedStyle(item).getPropertyValue('--pace')));
+        zone.items.forEach(item => { item.style.transform = ''; });
+        zone.lastDistance = undefined;
+        zone.drawings.forEach((draw,i) => draw(zone.angles[i][0]));
         // Include the projected bottom corners when measuring the last cabinet to clear the nav.
         zone.travel = Math.ceil(Math.max(...zone.items.map(item => {
-          const speed = Number(getComputedStyle(item).getPropertyValue('--pace'));
+          const speed = zone.paces[zone.items.indexOf(item)];
           return (item.offsetTop + item.offsetHeight + item.offsetWidth*.1 + 8) / speed;
         })));
         runway.style.setProperty('--exit-distance',zone.travel+'px');
+        zone.span = zone.native ? zone.el.offsetHeight : hero.offsetHeight;
+        zone.runwayTop = runway.getBoundingClientRect().top+scrollY;
       }
       if (zone.city) {
-        zone.travel = (zone.items.length + .2) * Math.max(380,innerHeight*.64);
+        zone.travel = (zone.items.length + .2) * Math.max(380,(zone.cityStage.clientHeight+navHeight)*.64);
         // With the hand-off, the street sticks while the TV is still zooming: it overlaps the
         // TV section by one stage plus the zoom, and its camera starts a little behind zero.
         const tv = reduce.matches ? null : zones.find(other => other.zoom);
@@ -512,27 +517,21 @@
     }
     update();
   }
-  // Zero (square to the viewer) as a machine crosses the middle of the stage, leaning
-  // one way as it arrives and the other as it leaves. Neighbours lean opposite ways.
-  function stackedAngle(zone,index,distance) {
-    if (reduce.matches) return index%2 ? 18 : -18;
-    const offset = (zone.centers[index]-distance)/hero.offsetHeight-.5;
-    return (index%2 ? 1 : -1)*Math.max(-30,Math.min(30,offset*62));
-  }
-  function drawZone(zone) {
+  // Reads happen in update() before any writes, so a frame never forces a second layout.
+  function drawZone(zone,rect) {
     if (zone.kind === 'entry') {
-      const distance = Math.min(zone.travel,Math.max(0,navHeight-runway.getBoundingClientRect().top));
-      zone.el.style.setProperty('--exit-scroll',distance+'px');
-      const rise = clamp(distance/(zone.stacked ? zone.travel : hero.offsetHeight));
+      const distance = Math.min(zone.travel,Math.max(0,scrollY+navHeight-zone.runwayTop));
+      if (distance === zone.lastDistance) return;
+      zone.lastDistance = distance;
+      if (!zone.native) zone.items.forEach((item,i) => { item.style.transform = `translateY(${-distance*zone.paces[i]}px)`; });
+      const rise = clamp(distance/zone.span);
       drawTitleDepth(rise);
       zone.drawings.forEach((draw,i) => {
-        if (zone.stacked) { draw(stackedAngle(zone,i,distance)); return; }
         const [start,turn] = zone.angles[i];
         draw(start+turn*rise);
       });
       return;
     }
-    const rect = zone.el.getBoundingClientRect();
     if (rect.bottom < 0 || rect.top > innerHeight) {
       if (zone.stage) drawHandoff(zone,rect.bottom < 0 ? 1 : 0);
       if (zone.stage) {
@@ -564,10 +563,11 @@
     queued = false;
     // Reveal the same fraction of the small letters that the nav has cropped from the large ones.
     const sign = marquee.getBoundingClientRect();
+    const rects = zones.map(zone => zone.kind === 'entry' ? null : zone.el.getBoundingClientRect());
     const cropped = clamp((navHeight-sign.top) / Math.max(1,sign.height));
     const visible = reduce.matches ? Number(cropped === 1) : cropped;
     dock.style.setProperty('--dock-hidden',String(1-visible));
-    if (!reduce.matches) zones.forEach(drawZone);
+    if (!reduce.matches) zones.forEach((zone,i) => drawZone(zone,rects[i]));
   }
   function queueUpdate() {
     if (scrollY > 1 && hero.classList.contains('arcade-intro')) finishIntro();
@@ -576,8 +576,7 @@
   function revealFocus(zone,item) {
     if (!item) return;
     if (zone.kind === 'entry' && !reduce.matches) {
-      const center = zone.stacked ? Math.max(0,zone.centers[zone.items.indexOf(item)]-hero.offsetHeight/2) : 0;
-      scrollTo({top:scrollY + runway.getBoundingClientRect().top - navHeight + center,behavior:'instant'});
+      scrollTo({top:scrollY + runway.getBoundingClientRect().top - navHeight,behavior:'instant'});
       update();
       return;
     }
@@ -593,7 +592,14 @@
     }
   }
   addEventListener('scroll',queueUpdate,{passive:true});
-  addEventListener('resize',measure);
+  // Phone toolbars resize the window as they collapse on the first scroll. Layout uses svh, so a
+  // height-only change on a touch screen needs no re-measure (and must not stall that scroll).
+  let measuredWidth = innerWidth;
+  addEventListener('resize',() => {
+    if (coarse.matches && innerWidth === measuredWidth) return;
+    measuredWidth = innerWidth;
+    measure();
+  });
   addEventListener('pageshow',measure);
   reduce.addEventListener('change',() => {
     const focused = document.activeElement;

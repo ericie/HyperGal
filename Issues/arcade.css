@@ -131,11 +131,11 @@ h1{margin:0;line-height:1}
   clip-path:inset(0 0 calc(100% * var(--dock-hidden)));
 }
 .entrance {
-  height:calc(100dvh - var(--nav-height,53px));padding:0;isolation:isolate;overflow:clip;
+  height:calc(100svh - var(--nav-height,53px));padding:0;isolation:isolate;overflow:clip;
 }
 @media(prefers-reduced-motion:no-preference) {
-  .entrance-runway {height:calc(100dvh - var(--nav-height,53px) + var(--exit-distance,0px))}
-  .entrance-runway .entrance {position:sticky;top:var(--nav-height,53px);height:calc(100dvh - var(--nav-height,53px))}
+  .entrance-runway {height:calc(100svh - var(--nav-height,53px) + var(--exit-distance,0px))}
+  .entrance-runway .entrance {position:sticky;top:var(--nav-height,53px);height:calc(100svh - var(--nav-height,53px))}
 }
 .marquee-face {position:absolute;inset:4% 1% auto;height:64.8%}
 .arcade-wordmark,.marquee-art {display:block;width:100%;height:100%}
@@ -221,7 +221,6 @@ h1{margin:0;line-height:1}
   --angle:-24deg;--turn:100deg;--pace:.8;
   position:absolute;top:51%;left:-2.5%;width:27%;
   aspect-ratio:100/176;
-  transform:translateY(calc(-1 * var(--exit-scroll,0px) * var(--pace)));
 }
 .zone--entry .cabinet:nth-child(2) {
   --angle:15deg;--turn:-85deg;--pace:1.85;
@@ -352,23 +351,30 @@ h1{margin:0;line-height:1}
   .zone--entry .cabinet:nth-child(2) {left:32.05%;top:59%;width:36.9%}
   .zone--entry .cabinet:nth-child(3) {left:78.5%;top:68%;width:27%}
 }
-/* Portrait phones: one big machine at a time, stacked down the page in front of the sign. */
-@media (max-width:700px) and (orientation:portrait) {
-  .arcade-page {
-    --machine:min(78vw,60svh);--machine-first:calc((100svh - var(--nav-height,53px)) * .5);
-    --machine-step:calc(var(--machine) * 1.76 + 7svh);
+/* Portrait phones: three machines at 40% of the width, staggered and overlapping in front of
+   the sign. They ride the page's own scroll (no script moves them), so they track the finger
+   exactly; only the sign is pinned, which the browser handles off the main thread. */
+@media (max-width:700px) and (orientation:portrait) and (prefers-reduced-motion:no-preference) {
+  .entrance-runway .entrance {position:relative;top:auto;height:100%;overflow:clip;display:flow-root}
+  .marquee-face {
+    --sign-gap:calc((100svh - var(--nav-height,53px)) * .05);
+    position:sticky;inset:auto;top:calc(var(--nav-height,53px) + var(--sign-gap));
+    display:block;width:98%;margin:var(--sign-gap) 1% 0;
+    height:calc((100svh - var(--nav-height,53px)) * .63);
   }
-  .marquee-face {top:3svh;height:calc((100svh - var(--nav-height,53px)) * .62)}
+  .zone--entry {inset:0 0 auto;height:calc(100svh - var(--nav-height,53px))}
+}
+@media (max-width:700px) and (orientation:portrait) {
   .zone--entry .zone-works {width:100%}
   .zone--entry .cabinet:nth-child(n) {
-    --pace:1;--cabinet-stroke:1.5px;
-    left:calc(50% - var(--machine) / 2);width:var(--machine);
-    top:calc(var(--machine-first) + var(--machine-step) * var(--place,0));
+    --pace:1;--cabinet-stroke:1.25px;width:40%;transform:none;
+    top:calc(var(--floor) - 40vw * 1.76);
   }
-  .zone--entry .cabinet:nth-child(2) {--place:1}
-  .zone--entry .cabinet:nth-child(3) {--place:2}
-  .intro-playing .cabinet:first-child {--arrival-lag:0ms}
-  .scroll-flat .entrance {height:calc(var(--machine-first) + var(--machine-step) * 3)}
+  .zone--entry .cabinet:nth-child(1) {--angle:-26deg;--turn:70deg;--floor:80%;left:1%;z-index:1}
+  .zone--entry .cabinet:nth-child(2) {--angle:28deg;--turn:-75deg;--floor:89%;left:58%;z-index:2}
+  .zone--entry .cabinet:nth-child(3) {--angle:-8deg;--turn:60deg;--floor:99%;left:28%;z-index:3}
+  .scroll-flat .entrance {height:calc(100svh - var(--nav-height,53px))}
+  .scroll-flat .marquee-face {inset:5% 1% auto;height:63%}
 }
 .scroll-flat .zone--carousel {height:auto}
 .scroll-flat .zone-sticky {position:static;height:auto;overflow:visible;display:block}

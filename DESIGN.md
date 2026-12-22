@@ -562,7 +562,7 @@ Past the last channel the set flies at the viewer until its glass covers the sta
 
 City signs carry the title-trace red: a 6px Ground mat and 1px `--arcade-red` frame, standing on two 3px red posts whose length is computed so they meet the street at every depth. Street linework is thinned to `max(1, 1.6 − z·.06)`px.
 
-Behind the TV, the live picture repeats outward as glass-shaped bands of its own pixels (`arcade/signal.js`), so the section takes its colour from the selected game. The portrait game name carries a 10px black outline to stay readable over them. On portrait phones the opening cabinets are stacked, one large machine at a time.
+Behind the TV, the live picture repeats outward as glass-shaped bands of its own pixels (`arcade/signal.js`), so the section takes its colour from the selected game. The portrait game name carries a 10px black outline to stay readable over them. On portrait phones the opening cabinets are 40% of the width each, staggered and overlapping, and scroll with the page under a pinned sign.
 
 The opening cabinets draw their screens as an HTML plane between two SVG layers rather than inside `foreignObject` (WebKit misplaces canvases there); the plane carries the monitor face matrix in `cqw`, so screen and rim coincide in every engine.
 
