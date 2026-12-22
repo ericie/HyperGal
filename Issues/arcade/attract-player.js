@@ -15,7 +15,8 @@
     const bounds=s.canvas.getBoundingClientRect(),scale=Math.min(devicePixelRatio||1,1.5);
     const width=Math.max(1,Math.round(Math.min(1400,bounds.width*scale))),height=Math.round(width*.75),size=`${width}:${height}`;
     if(s.size!==size){s.canvas.width=width;s.canvas.height=height;s.size=size;}
-    const time=reduce.matches||s.focused?s.art.still:s.time;
+    // A film that has not run yet shows its title still rather than its first (often empty) frame.
+    const time=reduce.matches||s.focused||(!s.played&&stopped())?s.art.still:s.time;
     const result=s.art.draw(s.canvas,time);
     if(result?.ready===false){s.loading=true;s.link.classList.remove('attract-ready');return;}
     s.loading=false;
@@ -28,7 +29,7 @@
   }
   function tick(){
     const now=performance.now(),elapsed=Math.min(.15,(now-last)/1000);
-    for(const s of states)if(s.visible&&!s.focused){if(!s.loading)s.time=(s.time+elapsed)%s.art.duration;render(s);}
+    for(const s of states)if(s.visible&&!s.focused){if(!s.loading){s.time=(s.time+elapsed)%s.art.duration;s.played=true;}render(s);}
     schedule();
   }
   const visibility=new IntersectionObserver(entries=>{
