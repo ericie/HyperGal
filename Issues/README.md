@@ -743,7 +743,10 @@ Its source lives in `arcade/assets/source/mario.html`. The former geometric
 Each shipping raster has embedded provenance and an entry in
 `arcade/assets/prompts.json`. The earlier fourteen generated poster JPEGs,
 authored Many Mario geometric print, generated transparent slot prop, and
-generated dark `wall-wear.jpg` texture retain their original records. The
+generated dark `wall-wear.jpg` texture retain their original records.
+The We're All Snakes and Happiness Hunter prints were regenerated in Figma
+(the first read SNAKE PIT, the second showed a maze rather than the highway);
+their new prompts replace the old ones in `prompts.json`. The
 current registry contains fifty shipping rasters: fifteen retained historical raw
 plates, fifteen background prints, the slot, the wall texture, fifteen native
 film PNG fallbacks and the three source-cloud copies used by Onward & Upward.
