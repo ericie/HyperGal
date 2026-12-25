@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f2f1e9" />
     <meta
       name="description"
-      content="Ten letters scatter through a mechanical maze and hop back into HYPERMEDIA on the platform below. The camera descends with the word into the next course."
+      content="Ten letters run off the ends of a platform, ride a chute or climb down a ladder, and hop back into HYPERMEDIA on the line below. The camera follows them down."
     />
     <title>Hypermedia Title 01 · Hypermedia Club</title>
     <style>
@@ -270,7 +270,7 @@
       id="stage"
       class="stage"
       tabindex="0"
-      aria-label="HYPERMEDIA. Ten letters form a word on the upper platform, scatter through a maze, and hop into reading order on the lower platform. The view follows the word down to the next maze. Tap a runner to shove it or tap a balance to spin it. Press N for a new maze or R, Space or Enter to replay."
+      aria-label="HYPERMEDIA. Ten letters form a word on the upper platform, take the chute or climb down the ladder, and hop into reading order on the lower platform. The view follows the word down to the next maze. Tap a runner to give it a shove. Press N for a new maze or R, Space or Enter to replay."
     >
       <h1 class="sr-only">Hypermedia</h1>
       <svg id="machine" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
@@ -291,7 +291,7 @@
       </section>
     </main>
 
-    <script src="maze.js?v=descending-word"></script>
+    <script src="maze.js?v=chutes-and-ladders"></script>
     <script>
       (() => {
         'use strict';
@@ -615,7 +615,7 @@
           const paper = '#f2f1e9',
             steel = '#697f78',
             iron = '#343e39',
-            red = '#be533c';
+            brass = '#ae7f47';
           const legs = {
             H: [27, 73, '#74458a'],
             Y: [44, 56, C.slate],
@@ -627,7 +627,7 @@
             I: [34, 66, '#68bd67'],
             A: [24, 76, C.blue],
           };
-          let state, cast, parts, upperWing, drawnLevel;
+          let state, cast, drawnLevel;
           let frame = 0,
             previous = null,
             bank = 0,
@@ -661,10 +661,11 @@
           }
 
           function platform(bed, y) {
-            const { w, center, pitch, railWidth, size } = state;
+            const { center, pitch, railWidth, size } = state;
+            const { x1, x2 } = state.rails[0];
             const l = center - 5 * pitch,
               r = center + 5 * pitch;
-            const wing = stroke(bed, `M0 ${y}H${w}`, steel, railWidth * 0.52);
+            stroke(bed, `M${x1} ${y}H${x2}`, iron, railWidth);
             const depth = size * 0.2;
             add(bed, 'path', {
               d: `M${l} ${y}H${r}l${-depth} ${depth}H${l + depth}Z`,
@@ -674,20 +675,18 @@
             // Two brass stops bracket the line of type on every landing.
             for (const x of [l + depth, r - depth])
               add(bed, 'circle', { cx: x, cy: y + depth * 0.45, r: depth * 0.23, fill: '#b68742' });
-            return wing;
           }
 
           function build() {
             art.replaceChildren();
             drawnLevel = state.level;
-            parts = [];
             const bed = add(art, 'g', {});
-            upperWing = platform(bed, state.rackY);
+            platform(bed, state.rackY);
             platform(bed, state.goalY);
             platform(bed, state.goalY + state.travel);
-            if (state.behind) buildCourse(state.behind, -state.travel, false);
-            buildCourse(state, 0, true);
-            buildCourse(state.ahead, state.travel, false);
+            if (state.behind) buildCourse(state.behind, -state.travel);
+            buildCourse(state, 0);
+            buildCourse(state.ahead, state.travel);
             const players = add(art, 'g', {});
             cast = state.bodies.map(b => {
               const root = add(players, 'g', { 'data-letter': b.letter });
@@ -699,78 +698,53 @@
             });
           }
 
-          function buildCourse(board, offset, live) {
+          function buildCourse(board, offset) {
             const course = add(art, 'g', {
               transform: `translate(0 ${offset}) scale(${state.w / board.w} ${state.h / board.h})`,
             });
-            for (const r of board.rails) {
-              if (r.tier === undefined) continue;
-              const mount = add(course, 'g', {});
-              const k = board.hardwareScale;
-              let coil;
-              if (r.kind === 'spring') {
-                const housing = add(mount, 'g', { transform: `scale(${k})` });
-                stroke(housing, 'M-11 22h22', iron, 3);
-                coil = stroke(housing, '', steel, 2);
-              }
-              if (r.kind === 'rocker') {
-                const foot = add(mount, 'g', { transform: `scale(${k})` });
-                add(foot, 'path', {
-                  d: 'M-4 0Q0 -5 4 0L8 12H-8Z',
-                  fill: '#c1c8b9',
-                  stroke: steel,
-                  'stroke-width': 1.3,
-                });
-              }
-              const wallEnd = [r.x1, r.x2].find(x => x === 0 || x === board.w);
-              let cleat;
-              if (r.kind === 'rail' && wallEnd !== undefined) {
-                cleat = add(mount, 'path', { fill: '#c1c8b9' });
-              }
-              const blade = stroke(
-                mount,
-                '',
-                r.kind === 'spring' ? red : r.kind === 'rocker' ? '#42675f' : iron,
-                r.width * (r.kind === 'rocker' ? 1.2 : 0.83)
-              );
-              if (r.kind === 'rocker') {
-                const radius = 3.4 * k;
-                pin(mount, 0, 0, radius, '#d3a556');
-                add(mount, 'circle', { r: radius * 0.25, fill: iron });
-              }
-              const part = { r, mount, blade, coil, cleat, wallEnd };
-              drawTrack(part, board);
-              if (live) parts.push(part);
+            const { ladder, size } = board;
+            const rungHalf = size * 0.29;
+            const rungCount = Math.max(3, Math.round((ladder.bottom - ladder.top) / (size * 0.37)));
+            for (let i = 0; i < rungCount; i++) {
+              const y = ladder.bottom - ((i + 0.55) * (ladder.bottom - ladder.top)) / rungCount;
+              stroke(course, `M${ladder.x - rungHalf} ${y}h${2 * rungHalf}`, brass, size * 0.067);
             }
-          }
-
-          function drawTrack(part, s) {
-            const { r, blade, mount, coil } = part;
-            const x = r.cx,
-              y = r.cy,
-              dx = (r.x2 - r.x1) / 2,
-              dy = (r.y2 - r.y1) / 2;
-            mount.setAttribute('transform', `translate(${x} ${y})`);
-            blade.setAttribute('d', `M${-dx} ${-dy}L${dx} ${dy}`);
-            if (part.cleat) {
-              // Clip the bracket to its mounting wall as a rail draws away.
-              const side = part.wallEnd === 0 ? 1 : -1;
-              const endX = -side * Math.abs(dx);
-              const endY = dx === 0 ? 0 : (endX * dy) / dx;
-              const k = s.hardwareScale * Math.max(0, 1 - Math.abs(x + endX - part.wallEnd) / 12);
-              part.cleat.setAttribute('d', `M${endX} ${endY}l0 ${11 * k}l${side * 18 * k} ${-11 * k}Z`);
+            for (const side of [-1, 1]) {
+              const x = ladder.x + side * rungHalf;
+              stroke(course, `M${x} ${ladder.bottom}V${ladder.top - 0.22 * size}`, steel, size * 0.08);
             }
-            if (coil) {
-              const travel = (r.cy - (r.ends[1] + r.ends[3]) / 2) / s.hardwareScale;
-              const height = 20 - travel;
-              coil.parentNode.setAttribute('transform', `scale(${s.hardwareScale}) translate(0 ${-travel})`);
-              coil.setAttribute('stroke', s.springArmed ? iron : steel);
-              coil.setAttribute(
-                'd',
-                `M0 ${travel} l-5 ${height * 0.2} 10 ${height * 0.2} -10 ${height * 0.2} 10 ${height * 0.2} -5 ${
-                  height * 0.2
-                }`
-              );
+            for (const r of board.rails.filter(r => r.kind === 'deck')) {
+              if (r.id.startsWith('chute')) continue;
+              const d = size * 0.19;
+              add(course, 'path', {
+                d: `M${r.x1} ${r.y1}H${r.x2}l${-r.drive * d} ${d}H${r.x1}Z`,
+                fill: '#bac5b8',
+              });
+              stroke(course, `M${r.x1} ${r.y1}H${r.x2}`, iron, r.width * 0.85);
+              if (r.id === 'ladder-head') {
+                stroke(course, `M${r.x2} ${r.y2 + d}H${ladder.x - r.drive * rungHalf}`, steel, size * 0.06);
+              }
+            }
+            // A single folded channel. Its lips share endpoints with the collision rails.
+            const [head, slide, tip] = ['chute-head', 'chute', 'chute-lip'].map(id =>
+              board.rails.find(r => r.id === id)
+            );
+            const d = size * 0.25;
+            const edge = `M${head.x1} ${head.y1}H${head.x2}L${slide.x2} ${slide.y2}H${tip.x2}`;
+            add(course, 'path', {
+              d:
+                edge +
+                `v${d * 0.5}l${-tip.drive * d * 0.5} ${d * 0.5}H${slide.x2}L${head.x2} ${head.y2 + d}H${
+                  head.x1
+                }Z`,
+              fill: '#9cae9f',
+            });
+            stroke(course, edge, iron, slide.width * 0.88);
+            for (const [x, y] of [
+              [head.x2, head.y2],
+              [slide.x2, slide.y2],
+            ]) {
+              pin(course, x, y + d * 0.54, size * 0.045, '#d9b074');
             }
           }
 
@@ -778,21 +752,19 @@
             const s = state;
             if (drawnLevel !== s.level) build();
             art.setAttribute('viewBox', `0 ${s.camera} ${s.w} ${s.h}`);
-            const upper = s.rails[0];
-            upperWing.setAttribute('d', `M${upper.x1} ${s.rackY}H${upper.x2}`);
-            for (const part of parts) {
-              if (part.open !== part.r.open || part.r.kind === 'rocker' || part.coil) {
-                drawTrack(part, s);
-                part.open = part.r.open;
-              }
-            }
             for (const b of s.bodies) {
               const v = cast[b.i],
                 still = motion.matches;
               const running = b.mode === 'maze' || (b.mode === 'line' && s.phase === 'sort');
               const passing =
                 s.phase === 'sort' && s.moves.some(j => s.order[j] === b.i || s.order[j + 1] === b.i);
-              const stride = passing ? 0.8 : running ? (b.support ? Math.min(1, Math.abs(b.vx) / 45) : 0.72) : 0;
+              const stride = passing
+                ? 0.8
+                : running
+                ? b.support
+                  ? Math.min(1, Math.abs(b.vx) / 45)
+                  : 0.72
+                : 0;
               for (let i = 0; i < 2; i++) {
                 v.shoes[i].setAttribute('visibility', b.growth > 0 ? 'visible' : 'hidden');
                 v.shoes[i].setAttribute('transform', `translate(0 86) scale(1 ${b.growth}) translate(0 -86)`);
@@ -800,13 +772,16 @@
                   phase = b.stride + i * Math.PI;
                 const swing = Math.sin(phase),
                   lift = Math.max(0, Math.cos(phase));
-                const toe = a + b.facing * swing * 13 * stride;
+                const sliding = b.support?.kind === 'chute';
+                const toe = sliding ? a + b.facing * 14 : a + b.facing * swing * 13 * stride;
                 const tuck = running && !b.support ? Math.max(0, Math.min(1, -b.vy / 220)) : 0;
-                const ankle = 105 - lift * 13 * stride - tuck * 8;
+                const ankle = sliding ? 101 : 105 - lift * (b.climbing ? 23 : 13) * stride - tuck * 8;
                 const knee = a + b.facing * (7 + 9 * swing) * stride;
                 v.shoes[i].setAttribute('d', `M${a} 86 Q${knee} 94 ${toe} ${ankle} l${b.facing * 5} 0`);
               }
-              const lean = b.lean * 30 + (running ? b.facing * stride * 2.5 : 0);
+              const lean =
+                b.lean * 30 +
+                (b.support?.kind === 'chute' ? -b.facing * 9 : running ? b.facing * stride * 2.5 : 0);
               v.face.setAttribute('transform', `translate(0 86) skewX(${-lean}) translate(0 -86)`);
               const x = still ? b.slot : b.x;
               let y = still ? s.rackY - b.hh - s.railWidth / 2 : b.y;

@@ -5,7 +5,6 @@
   const DT = 1 / 120;
   const GRAVITY = 865;
   const PAN_TICKS = 216;
-  const RELOAD_TICKS = 300;
   const WORD = 'HYPERMEDIA';
   const RUNNER = Object.freeze({ kind: 'runner' });
   const MASS = { H: 1.04, Y: 0.81, P: 0.91, E: 1.25, R: 1.08, M: 1.13, D: 1.38, I: 0.77, A: 0.69 };
@@ -29,80 +28,53 @@
   }
 
   function rail(s, id, x1, y1, x2, y2, drive, kind = 'rail', width = s.railWidth) {
-    const r = { id, kind, width, drive, omega: 0 };
+    const r = { id, kind, width, drive };
     placeRail(r, x1, y1, x2, y2);
     s.rails.push(r);
     return r;
   }
 
-  // The four layouts share the same set of mechanical parts. Coordinates are fractions of the width and design-height units.
-  // Each row describes the two ends and the runner's preferred direction.
+  // Each route has a broad catch, a transfer and a clear drop onto the word.
+  // Dimensions are fractions of one screen width or of the descent between words.
   const COURSES = [
     {
-      name: 'Switchbacks',
-      beams: [
-        [0, 240, 0.53, 257, 1],
-        [0.55, 365, 1, 319, -1],
-        [0, 414, 0.41, 443, 1],
-        [0.64, 499, 1, 477, -1],
-        [0.46, 606, 0.76, 636, 1],
-      ],
-      balances: [
-        [0.57, 0.78, 272, 1],
-        [0.31, 0.5, 365, -1],
-        [0.41, 0.57, 446, 1],
-      ],
-      spring: [0.51, 505, 0.65, 498, -1],
+      name: 'High dive',
+      lip: 0.19,
+      mouth: 0.36,
+      outlet: 0.46,
+      catchY: 0.28,
+      footY: 0.64,
+      slideY: 0.53,
     },
     {
-      name: 'Twin wells',
-      beams: [
-        [0.09, 301, 0.5, 234, -1],
-        [0.5, 234, 0.91, 301, 1],
-        [0, 368, 0.28, 388, 1],
-        [0.74, 392, 1, 365, -1],
-        [0.32, 547, 0.68, 547, 1],
-      ],
-      balances: [
-        [0.26, 0.45, 398, 1],
-        [0.31, 0.53, 475, -1],
-        [0.54, 0.76, 582, 1],
-      ],
-      spring: [0.6, 403, 0.75, 391, -1],
+      name: 'Long flume',
+      lip: 0.32,
+      mouth: 0.13,
+      outlet: 0.43,
+      catchY: 0.35,
+      footY: 0.69,
+      slideY: 0.62,
     },
     {
-      name: 'Causeway',
-      beams: [
-        [0, 251, 0.21, 263, 1],
-        [0.71, 289, 1, 250, -1],
-        [0.16, 417, 0.73, 382, -1],
-        [0, 480, 0.26, 500, 1],
-        [0.68, 520, 1, 554, 1],
-      ],
-      balances: [
-        [0.22, 0.46, 281, 1],
-        [0.82, 0.98, 464, -1],
-        [0.42, 0.64, 572, 1],
-      ],
-      spring: [0.25, 499, 0.4, 507, 1],
+      name: 'Short steps',
+      lip: 0.25,
+      mouth: 0.28,
+      outlet: 0.39,
+      catchY: 0.24,
+      footY: 0.54,
+      slideY: 0.68,
     },
     {
-      name: 'Stepping stones',
-      beams: [
-        [0.1, 251, 0.32, 272, 1],
-        [0.55, 295, 0.77, 267, -1],
-        [0, 394, 0.25, 408, 1],
-        [0.72, 455, 1, 423, -1],
-        [0, 546, 0.31, 514, -1],
-      ],
-      balances: [
-        [0.24, 0.42, 333, 1],
-        [0.45, 0.63, 412, -1],
-        [0.38, 0.59, 591, 1],
-      ],
-      spring: [0.57, 463, 0.73, 454, -1],
+      name: 'Deep well',
+      lip: 0.16,
+      mouth: 0.18,
+      outlet: 0.47,
+      catchY: 0.25,
+      footY: 0.71,
+      slideY: 0.56,
     },
   ];
+
   function ease(t) {
     const u = clamp(t, 0, 1);
     return u * u * u * (10 + u * (6 * u - 15));
@@ -110,47 +82,40 @@
 
   function layCourse(s) {
     const stock = { seed: (s.firstSeed ^ Math.imul(s.level + 1, 0x9e3779b9)) >>> 0 };
-    const mirror = random(stock) < 0.5 ? -1 : 1;
-    const split = 0.43 + random(stock) * 0.14;
-    const lift = (random(stock) - 0.5) * 15;
-    const X = f => {
-      const u = f < 0.5 ? 2 * f * split : split + (2 * f - 1) * (1 - split);
-      const x = s.w * (mirror > 0 ? u : 1 - u);
-      return f === 0 || f === 1 ? x : clamp(x, s.size * 1.65, s.w - s.size * 1.65);
-    };
-    const stride = s.firstSeed & 4 ? 3 : 1;
-    const course = COURSES[((s.firstSeed % COURSES.length) + s.level * stride) % COURSES.length];
+    const index = ((s.firstSeed % 4) + s.level * (s.firstSeed & 4 ? 3 : 1)) % 4;
+    const course = COURSES[index];
     s.courseName = course.name;
-    s.rails = s.rails.filter(r => r.tier === undefined);
-    // Leave a clear landing apron for the passing hops on the destination line.
-    const routeY = y =>
-      s.rackY + 1.75 * s.size + ((y + lift - 210) / 450) * (s.travel - 4.5 * s.size);
-    function deck(id, [a, y, b, z, drive], kind = 'rail') {
-      const r = rail(s, id, X(a), routeY(y), X(b), routeY(z), drive * mirror, kind);
-      r.tier = y < 330 ? 0 : y < 475 ? 1 : 2;
-      return r;
-    }
-    course.beams.forEach((beam, i) => deck('beam-' + i, beam));
-    s.rockers = course.balances.map(([a, b, y, drive], i) => {
-      const r = deck('balance-' + i, [a, y, b, y, drive], 'rocker');
-      r.pivot = r.cx;
-      r.level = r.cy;
-      r.arm = Math.min(s.compact ? 45 : 62, r.half);
-      r.angle = 0;
-      r.inertia = 0.9 * r.arm ** 2;
-      r.rest = r.drive * 0.055;
-      placeRail(r, r.pivot - r.arm, r.level, r.pivot + r.arm, r.level);
-      return r;
-    });
-    s.pad = deck('kicker', course.spring, 'spring');
-    for (const r of s.rails) {
-      if (r.tier !== undefined) {
-        r.open = 1;
-        r.ends = [r.x1, r.y1, r.x2, r.y2];
+    const ladderSide = (s.firstSeed + s.level) % 2 ? 1 : -1;
+    // Leave enough headroom for a runner to step off a neighbor on the goal.
+    const Y = f => s.rackY + Math.min(f * s.travel, s.travel - 2.8 * s.size);
+    const jitter = (random(stock) - 0.5) * 0.028;
+    for (const side of [1, -1]) {
+      const X = u => (side === 1 ? u : s.w - u);
+      const deck = (id, a, y, b, z, kind = 'deck') => rail(s, id, X(a), Y(y), X(b), Y(z), side, kind);
+      if (side === ladderSide) {
+        const lip = Math.min((course.lip + jitter) * s.w, 0.5 * s.w - 4.1 * s.size);
+        deck('ladder-head', 0, course.catchY, lip, course.catchY);
+        s.ladder = {
+          x: X(lip + 0.68 * s.size + s.railWidth),
+          top: Y(course.catchY),
+          bottom: Y(course.footY),
+          side,
+        };
+        deck(
+          'ladder-foot',
+          0,
+          course.footY,
+          Math.min(0.43 * s.w, 0.5 * s.w - 2.05 * s.size),
+          course.footY
+        );
+      } else {
+        const end = Math.min(course.outlet * s.w, 0.5 * s.w - 2.1 * s.size);
+        const start = Math.min(s.w * (course.mouth - jitter), end - 1.45 * s.size);
+        deck('chute-head', 0, 0.25, start, 0.25);
+        deck('chute', start, 0.25, end, course.slideY, 'chute');
+        deck('chute-lip', end, course.slideY, end + 0.58 * s.size, course.slideY);
       }
     }
-    s.springReadyAt = s.tick;
-    s.springArmed = true;
   }
 
   function create(
@@ -174,17 +139,14 @@
       rackY: h * 0.2,
       goalY: h * 0.75,
       travel: h * 0.55,
-      hardwareScale: compact ? size / 28 : 1,
       railWidth: compact ? size * 0.18 : 4,
       level,
       firstSeed: seed >>> 0,
       seed: seed >>> 0,
       tick: 0,
       releaseAt: -10000,
-      springHits: 0,
       phase: 'enter',
       phaseAt: 0,
-      dockedAt: null,
       camera: 0,
       order: [],
       moves: [],
@@ -192,8 +154,9 @@
       bodies: [],
       behind: null,
     };
-    rail(s, 'upper', 0, s.rackY, w, s.rackY, 0, 'shelf');
-    rail(s, 'lower', 0, s.goalY, w, s.goalY, 0, 'goal');
+    const margin = Math.max(size * 1.15, Math.min(w * 0.18, w / 2 - pitch * 5.05));
+    rail(s, 'upper', margin, s.rackY, w - margin, s.rackY, 0, 'shelf');
+    rail(s, 'lower', margin, s.goalY, w - margin, s.goalY, 0, 'goal');
     rail(s, 'west-wall', 0, -h, 0, h, 0, 'wall');
     rail(s, 'east-wall', w, -h, w, h, 0, 'wall');
     layCourse(s);
@@ -264,7 +227,6 @@
       tick: 0,
       rails: [],
       railWidth: s.railWidth,
-      hardwareScale: s.hardwareScale,
     };
     layCourse(next);
     return next;
@@ -279,23 +241,12 @@
       'releaseAt',
       'phase',
       'phaseAt',
-      'springHits',
-      'springReadyAt',
       'order',
       'moves',
       'behind',
-      'dockedAt',
     ])
       next[key] = s[key];
-    if (s.dockedAt !== null) {
-      const oldRails = new Map(s.rails.map(r => [r.id, r]));
-      for (const r of next.rails) r.atDock = oldRails.get(r.id)?.atDock;
-    }
     next.camera = (s.camera * next.h) / s.h;
-    for (const [i, r] of next.rockers.entries()) {
-      r.angle = s.rockers[i].angle;
-      r.omega = s.rockers[i].omega;
-    }
     for (const [i, b] of next.bodies.entries()) {
       const old = s.bodies[i],
         { slot, hw, speed } = b;
@@ -313,7 +264,17 @@
       b.x = clamp(b.x, b.hw + next.railWidth / 2, next.w - b.hw - next.railWidth / 2);
       if (s.phase === 'run') b.y = Math.min(b.y, feet(next, b, next.goalY));
     }
-    placeMachinery(next);
+    for (const b of next.bodies) {
+      if (b.climbing) {
+        const t = clamp(
+          (s.bodies[b.i].y - feet(s, s.bodies[b.i], s.ladder.top)) / (s.ladder.bottom - s.ladder.top),
+          0,
+          1
+        );
+        b.x = next.ladder.x;
+        b.y = feet(next, b, next.ladder.top + (next.ladder.bottom - next.ladder.top) * t);
+      }
+    }
     return next;
   }
 
@@ -324,54 +285,6 @@
     s.phase = name;
     s.phaseAt = s.tick;
   }
-  function machinery(s) {
-    for (const r of s.rockers) {
-      // A lightly weighted axle rights an empty plank in either orientation.
-      r.omega += (-1.7 * Math.sin(2 * (r.angle - r.rest)) - r.omega * 1.25) * DT;
-      r.angle += r.omega * DT;
-    }
-    placeMachinery(s);
-  }
-
-  function placeMachinery(s) {
-    // The receiving bridge is continuous. On departure its two wings slide
-    // under the central platform, opening the drops at both ends.
-    const upper = s.rails[0];
-    const span = s.w / 2 - (s.w / 2 - s.pitch * 5) * ease((s.tick - s.releaseAt) / 90);
-    const restored = s.dockedAt === null ? 0 : ease((s.tick - s.dockedAt) / 140);
-    const half = ['enter', 'ready'].includes(s.phase) ? s.w / 2 : span + (s.w / 2 - span) * restored;
-    placeRail(upper, s.center - half, s.rackY, s.center + half, s.rackY);
-    const remaining = clamp((s.springReadyAt - s.tick) / RELOAD_TICKS, 0, 1);
-    s.springArmed = remaining === 0;
-    for (const r of s.rails) {
-      if (r.tier === undefined) continue;
-      // Late in a run the platforms telescope away in a downward wave.
-      // The visible blade and the contact surface use the same endpoints.
-      const elapsed = s.tick - s.releaseAt;
-      const t = ['run', 'sort', 'read', 'pan'].includes(s.phase)
-        ? clamp((elapsed - 1080 - 45 * r.tier) / 110, 0, 1)
-        : 0;
-      const open =
-        s.dockedAt === null
-          ? 1 - t * t * (3 - 2 * t)
-          : r.atDock + (1 - r.atDock) * ease((s.tick - s.dockedAt - 10 * r.tier) / 135);
-      if (r.kind === 'rocker') {
-        const dx = open * r.arm * Math.cos(r.angle),
-          dy = open * r.arm * Math.sin(r.angle);
-        placeRail(r, r.pivot - dx, r.level - dy, r.pivot + dx, r.level + dy);
-      } else if (open !== r.open || r.kind === 'spring') {
-        const [a, b, c, d] = r.ends;
-        const sag = r.kind === 'spring' ? 14 * s.hardwareScale * remaining : 0;
-        const dx = ((c - a) * open) / 2,
-          dy = ((d - b) * open) / 2,
-          cx = (a + c) / 2,
-          cy = (b + d) / 2 + sag;
-        placeRail(r, cx - dx, cy - dy, cx + dx, cy + dy);
-      }
-      r.open = open;
-    }
-  }
-
   // SAT between the runner's upright bounding box and the finite rail.
   // Endpoint and underside contacts use the same solid as the visible floor.
   function hitRail(b, r) {
@@ -405,21 +318,14 @@
     }
     b.x += nx * depth;
     b.y += ny * depth;
-    const rotating = r.kind === 'rocker';
-    const rx = b.x - r.cx,
-      ry = b.y - r.cy;
-    const lever = rx * ny - ry * nx;
-    const closing = b.vx * nx + b.vy * ny - r.omega * lever;
+    const closing = b.vx * nx + b.vy * ny;
     if (closing < 0) {
-      const restitution = closing < -90 ? 0.19 : 0;
-      const impulse =
-        (-(1 + restitution) * closing) / (1 / b.mass + (rotating ? (lever * lever) / r.inertia : 0));
-      b.vx += (nx * impulse) / b.mass;
-      b.vy += (ny * impulse) / b.mass;
-      if (rotating) r.omega = clamp(r.omega - (lever * impulse) / r.inertia, -3.8, 3.8);
+      const restitution = closing < -90 && r.kind !== 'chute' ? 0.19 : 0;
+      b.vx -= nx * (1 + restitution) * closing;
+      b.vy -= ny * (1 + restitution) * closing;
       if (closing < -90) b.lean = clamp(b.lean + nx * 0.15 + b.vx * 0.0003, -0.11, 0.11);
     }
-    if (ny < -0.48 && b.vy - r.omega * rx >= -85) {
+    if ((ny < -0.48 || (r.kind === 'chute' && ny < -0.12)) && b.vy >= -85) {
       b.support = r;
       b.drive = r.drive;
     }
@@ -473,6 +379,7 @@
     for (const i of shuffle(s)) {
       const b = s.bodies[i];
       b.mode = 'maze';
+      b.usedLadder = b.climbing = false;
       b.growAfter = delay;
       b.jumpAt = s.tick + delay + 55 + Math.floor(random(s) * 130);
       b.facing = b.slot < s.center ? -1 : 1;
@@ -530,19 +437,17 @@
           rails: s.rails,
           w: s.w,
           h: s.h,
-          hardwareScale: s.hardwareScale,
-          springArmed: s.springArmed,
+          ladder: s.ladder,
+          size: s.size,
         };
         s.level++;
         s.camera = 0;
         s.releaseAt = -10000;
-        s.dockedAt = null;
-        s.rails = s.rails.filter(r => r.tier === undefined).concat(s.ahead.rails);
-        s.rockers = s.ahead.rockers;
-        s.pad = s.ahead.pad;
+        s.rails = s.rails
+          .filter(r => ['shelf', 'goal', 'wall'].includes(r.kind))
+          .concat(s.ahead.rails);
+        s.ladder = s.ahead.ladder;
         s.courseName = s.ahead.courseName;
-        s.springReadyAt = s.tick;
-        s.springArmed = true;
         s.ahead = preview(s);
         for (const b of s.bodies) {
           b.mode = 'rack';
@@ -553,7 +458,6 @@
           b.vy = 0;
         }
         phase(s, 'ready');
-        placeMachinery(s);
       }
     }
   }
@@ -561,7 +465,6 @@
   function step(s) {
     s.tick++;
     if (['sort', 'read', 'pan'].includes(s.phase)) {
-      machinery(s);
       choreography(s);
       return;
     }
@@ -569,7 +472,6 @@
       if (s.tick - s.phaseAt < 170) return;
       startRun(s);
     }
-    machinery(s);
     const landed = s.bodies.filter(b => b.arrived).sort((a, b) => a.x - b.x || a.i - b.i);
     landed.forEach((b, i) => {
       b.mark = s.center + (i - (landed.length - 1) / 2) * s.pitch;
@@ -585,16 +487,51 @@
           const target = clamp((b.mark - b.x) * 10, -b.speed * 1.4, b.speed * 1.4);
           b.vx += clamp(target - b.vx, -8, 8);
           if (Math.abs(target) > 3) b.facing = Math.sign(target);
-        } else if (support) {
-          const drive = support.kind === 'shelf' ? (b.slot < s.center ? -1 : 1) : b.drive;
-          if (drive) {
-            b.facing = drive;
-            b.vx += clamp(drive * b.speed * b.growth - b.vx, -DT * 630, DT * 630);
+        } else {
+          const ladder = s.ladder;
+          const sole = b.y + b.hh + s.railWidth / 2;
+          if (
+            !b.usedLadder &&
+            !b.climbing &&
+            Math.abs(b.x - ladder.x) < 0.39 * s.size &&
+            sole >= ladder.top - 2 &&
+            sole < ladder.bottom - 0.5 * s.size &&
+            b.vy >= 0
+          ) {
+            b.climbing = true;
           }
-          if (b.growth === 1 && s.tick >= b.jumpAt && support.kind !== 'goal') {
-            b.vy = -155 - 95 * random(s);
-            b.vx += b.facing * b.speed * (0.18 + 0.35 * random(s));
-            b.jumpAt = s.tick + 105 + Math.floor(random(s) * 330);
+          if (b.climbing) {
+            // Match the rung line and control the descent, including after a bump.
+            b.vx = clamp((ladder.x - b.x) * 13, -b.speed, b.speed);
+            b.vy = s.size * 2.6 * (1 + 0.28 * Math.sin(b.stride));
+            b.facing = ladder.side;
+            if (sole >= ladder.bottom - 1.5 || support?.id === 'ladder-foot') {
+              b.climbing = false;
+              b.usedLadder = true;
+            }
+          } else {
+            const onTop = sole < s.rackY + 0.48 * s.size;
+            const drive = onTop
+              ? b.slot < s.center
+                ? -1
+                : 1
+              : support?.drive || (b.x < s.center ? 1 : -1);
+            const onSlide = support?.kind === 'chute';
+            b.facing = drive;
+            // Runners brake in flight over the receiving platform. A grounded
+            // runner follows its deck to the open end, even after a collision.
+            const speed = support?.id === 'chute-head' ? b.speed * 0.78 : b.speed;
+            const target = drive * speed * b.growth * (onSlide ? 1.65 : 1);
+            const acceleration = support ? 680 : onTop ? 210 : 270;
+            b.vx += clamp(target - b.vx, -DT * acceleration, DT * acceleration);
+            if (
+              b.growth === 1 &&
+              s.tick >= b.jumpAt &&
+              (support?.kind === 'shelf' || support?.id === 'ladder-foot')
+            ) {
+              b.vy = -115 - 55 * random(s);
+              b.jumpAt = s.tick + 125 + Math.floor(random(s) * 220);
+            }
           }
         }
       }
@@ -607,15 +544,14 @@
       b.lean *= 0.96;
     }
 
-    // When a moving axle pins a crowd, finish by separating the glyphs.
-    // The next physics tick resolves the remaining pressure against the track.
+    // Resolve the fixed track and the crowd together, finishing with body separation.
     for (let pass = 0; pass < 144; pass++) {
       let residual = 0;
       if (pass < 96)
         for (const b of s.bodies) {
           if (b.mode === 'rack') continue;
           for (const r of s.rails) {
-            if (r.open !== 0) residual = Math.max(residual, hitRail(b, r));
+            residual = Math.max(residual, hitRail(b, r));
           }
         }
       for (let i = 0; i < s.bodies.length; i++) {
@@ -638,15 +574,6 @@
       }
       if (b.mode !== 'maze') continue;
       const r = b.support;
-      if (r === s.pad && s.springArmed) {
-        s.springArmed = false;
-        s.springReadyAt = s.tick + RELOAD_TICKS;
-        b.vy = -345 / Math.sqrt(b.mass);
-        b.vx = s.pad.drive * s.w * 0.57;
-
-        b.support = null;
-        s.springHits++;
-      }
       if (r?.kind === 'goal' || (r === RUNNER && b.y > s.goalY - s.size * 2.4)) b.arrived = true;
     }
     if (s.phase === 'enter' && s.bodies.every(b => b.mode === 'rack')) phase(s, 'ready');
@@ -654,8 +581,6 @@
       landed.length === WORD.length &&
       landed.every(b => Math.abs(b.x - b.mark) < 0.6 && Math.abs(b.y - feet(s, b, s.goalY)) < 0.6)
     ) {
-      s.dockedAt = s.tick;
-      for (const r of s.rails) r.atDock = r.open;
       s.order = landed.map(b => b.i);
       for (const b of landed) {
         b.mode = 'line';
@@ -670,7 +595,6 @@
 
   function poke(s, x, y) {
     if (s.phase !== 'run') return;
-    let hit = false;
     for (const b of s.bodies) {
       if (b.mode !== 'maze' || b.arrived) continue;
       const dx = b.x - x,
@@ -682,17 +606,11 @@
       b.vx += (Math.sign(dx || b.facing) * 145 * impulse) / b.mass;
       b.vy -= (225 * impulse) / b.mass;
       b.support = null;
-      hit = true;
-    }
-    if (!hit) {
-      const closest = s.rockers.reduce((a, b) =>
-        Math.hypot(a.cx - x, a.cy - y) < Math.hypot(b.cx - x, b.cy - y) ? a : b
-      );
-      closest.omega = clamp(closest.omega + (x < closest.cx ? -2.4 : 2.4), -3.8, 3.8);
+      b.climbing = false;
     }
   }
 
-  const api = { create, resize, step, poke, DT, PAN_TICKS, RELOAD_TICKS };
+  const api = { create, resize, step, poke, DT, PAN_TICKS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.HypermediaMaze = api;
 })(globalThis);

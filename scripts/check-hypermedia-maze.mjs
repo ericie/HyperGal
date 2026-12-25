@@ -23,7 +23,10 @@ function run(width, height, seed, interactive = false) {
   let landings = 0,
     bumps = 0,
     passes = 0,
-    turns = 0;
+    ladderSteps = 0,
+    slideSteps = 0;
+  const endpoints = () => s.rails.map(r => [r.x1, r.y1, r.x2, r.y2]);
+  let geometry = endpoints();
   for (let tick = 0; tick < 19000 && s.level < 4; tick++) {
     const { phase, level, camera, ahead } = s;
     const y = s.bodies[0].y - camera;
@@ -43,6 +46,7 @@ function run(width, height, seed, interactive = false) {
     }
     if (s.phase === 'sort' && s.tick === s.phaseAt + 38) passes += s.moves.length;
     if (s.level !== level) {
+      geometry = endpoints();
       assert.equal(phase, 'pan');
       assert.equal(s.phase, 'ready');
       assert.equal(s.courseName, ahead.courseName);
@@ -51,10 +55,12 @@ function run(width, height, seed, interactive = false) {
     }
     if (s.phase !== phase) trace.push([s.tick, s.phase]);
     if (s.phase === 'run') courses.add(s.courseName);
-    for (const r of s.rockers) turns = Math.max(turns, Math.abs(r.angle));
+    assert.deepEqual(endpoints(), geometry);
     for (const [i, b] of s.bodies.entries()) {
       assert.equal(b, identities[i]);
       assert([b.x, b.y, b.vx, b.vy].every(Number.isFinite));
+      if (b.climbing && b.vy > 10 && Math.abs(b.x - s.ladder.x) < s.size / 2) ladderSteps++;
+      if (b.support?.kind === 'chute' && b.vy > 10) slideSteps++;
       if (b.landTick === s.tick) landings++;
       bumps = Math.max(bumps, b.hits);
       for (const other of s.bodies.slice(i + 1)) {
@@ -69,13 +75,18 @@ function run(width, height, seed, interactive = false) {
   assert.equal(s.level, 4);
   assert.equal(courses.size, 4);
   assert.equal(phases.size, 6);
-  assert(landings > 10 && bumps > 0 && passes > 0 && turns > 0.5 && s.springHits > 0);
+  assert(landings > 10 && bumps > 0 && passes > 0);
+  assert(
+    ladderSteps > 100 && slideSteps > 35,
+    `expected ladder and chute traffic at ${width}×${height}: ${ladderSteps}, ${slideSteps}`
+  );
   return { trace, pose: pose(s) };
 }
 for (const [w, h] of [
   [390, 844],
   [1280, 800],
   [844, 390],
+  [600, 450],
 ]) {
   const baseline = run(w, h, 73);
   assert.deepEqual(run(w, h, 73), baseline);
@@ -107,5 +118,5 @@ for (let i = 0; i < 17000 && s.level < 3; i++) {
 assert.equal(rotated.size, 5);
 assert.equal(s.level, 3);
 console.log(
-  'Passed platform placement, physical runs, collision-free passing hops, two readable words, continuous pans, four courses, replay and live rotation.'
+  'Passed platform placement, fixed geometry, ladder and chute traffic, collision-free passing hops, two readable words, continuous pans, four courses, replay and live rotation.'
 );

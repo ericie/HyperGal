@@ -440,8 +440,8 @@ window.HMC_MANIFEST = {
       "type": "interactive",
       "rating": 30,
       "thumbnail": "thumbnail.png",
-      "description": "Ten letters scatter through a mechanical maze and hop back into HYPERMEDIA on the platform below. The camera descends with the word into the next course.",
-      "updated": "2026-12-20"
+      "description": "Ten letters run off the ends of a platform, ride a chute or climb down a ladder, and hop back into HYPERMEDIA on the line below. The camera follows them down.",
+      "updated": "2026-12-26"
     },
     {
       "slug": "036-hypermedia-title-02",
