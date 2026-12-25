@@ -91,9 +91,7 @@
           lossFill: '#6d1014',
           lossEdge: '#ff8175',
         };
-        const CALLOUT_MAX_W = 300;
         const PANEL_RADIUS = 12;
-        const CALLOUT_MAX_LINES = 2;
         const COMPACT_GUTTER = 132;
 
         const COLORS = {
@@ -140,7 +138,6 @@
         let lastFrameAt = 0;
         let raf = 0;
         let prefersReducedMotion = reduceQuery.matches;
-        let scoreRun = { sign: 0, count: 0, total: 0 };
         let scoreHistory = [];
         let scoreBursts = [];
 
@@ -178,7 +175,6 @@
           random = mulberry32(seed);
           nextCarId = 1;
           score = 0;
-          scoreRun = { sign: 0, count: 0, total: 0 };
           scoreHistory = [];
           scoreBursts = [];
           hero = {
@@ -620,7 +616,7 @@
               car.signal = 0;
               car.stoppedForObstacle = false;
               if (isCloseEscapee) {
-                registerScore(-10, car, t, 'exit');
+                registerScore(-10, car, t);
                 car.scoreFlash = -1;
               }
               return;
@@ -1197,28 +1193,15 @@
           }
         }
 
-        function registerScore(amount, car, t, event = 'pass') {
+        function registerScore(amount, car, t) {
           score += amount;
           const sign = Math.sign(amount);
-          if (scoreRun.sign === sign) {
-            scoreRun.count += 1;
-            scoreRun.total += amount;
-          } else {
-            scoreRun = { sign, count: 1, total: amount };
-          }
 
           const burst = {
             amount,
             at: t,
-            until: t + (scoreRun.count % 5 === 0 ? 2.5 : 1.65),
-            chain: scoreRun.count,
-            chainTotal: scoreRun.total,
-            milestone: scoreRun.count % 5 === 0,
-            kind: car.kind,
-            event,
+            until: t + 1.65,
             lane: car.drawLane ?? car.lane,
-            side: (car.drawLane ?? car.lane) <= hero.drawLane ? -1 : 1,
-            variant: mod(scoreRun.count + car.id + (sign < 0 ? 2 : 0), 5),
           };
           scoreHistory.push({ amount, sign, at: t });
           scoreHistory = scoreHistory.slice(-9);
@@ -1884,22 +1867,7 @@
           drawScoreBank(t, pad);
           drawScoreBurst(t);
 
-          if (hero.stoppedForObstacle) drawWaitTag(t);
           drawMiniMeter(pad, height - pad - 24);
-        }
-
-        function drawWaitTag(t) {
-          const size = clamp(width * 0.038, 22, 40);
-          const w = Math.ceil(measureLabel('WAIT', size)) + 36;
-          const h = Math.round(size + 28);
-          const x = Math.round(width / 2 - w / 2);
-          const y = Math.round(height * 0.16 - h / 2);
-          const pulse = prefersReducedMotion ? 1 : 0.55 + Math.abs(Math.sin(t * 2.4)) * 0.45;
-          ctx.save();
-          ctx.globalAlpha = pulse;
-          drawPlate(x, y, w, h, 'rgba(8, 10, 16, 0.94)', COLORS.hudHot);
-          ctx.restore();
-          drawPixelText('WAIT', width / 2, y + h / 2 + size * 0.36, size, COLORS.hudHot, 'center');
         }
 
         function drawScoreBank(t, pad) {
@@ -1912,14 +1880,9 @@
           const boardW = Math.round(Math.min(roadLeft - pad - 8, 244));
           const x = pad;
           const y = pad;
-          const markSize = fitLabelSize('HAPPINESS', boardW, 14, LABEL.body);
-          const markLead = Math.round(markSize * 1.18);
-          drawPixelText('HAPPINESS', x, y + markSize, markSize, COLORS.hud, 'left');
-          drawPixelText('HUNTER', x, y + markSize + markLead, markSize, HERO_YELLOW, 'left');
-
           const digits = formatScore(score);
           const digitSize = fitLabelSize(digits, boardW - 28, LABEL.lead, 42);
-          const bankY = Math.round(y + markSize + markLead + 16);
+          const bankY = y;
           const bankH = Math.round(LABEL.micro + digitSize + 30);
           drawPlate(x, bankY, boardW, bankH, 'rgba(3, 4, 7, 0.93)', HERO_YELLOW);
           drawPixelText('SCORE', x + 14, bankY + LABEL.micro + 12, LABEL.micro, '#cec8ab', 'left');
@@ -1937,14 +1900,10 @@
           const x = 5;
           const y = 8;
           const digits = formatScore(score);
-          const markSize = fitLabelSize('HH', railW - 16, 11, 18);
           const digitSize = fitLabelSize(digits, railW - 16, 14, 30);
-          const railH = Math.round(markSize + digitSize + 32);
+          const railH = Math.round(digitSize + 24);
           drawPlate(x, y, railW, railH, 'rgba(3, 4, 7, 0.93)', HERO_YELLOW);
-          drawPixelText('HH', x + railW / 2, y + markSize + 11, markSize, COLORS.hud, 'center');
           drawPixelText(digits, x + railW / 2, y + railH - 13, digitSize, scoreColor, 'center');
-
-          rect(x + 10, y + markSize + 17, railW - 20, 2, 'rgba(255, 210, 31, 0.55)');
           drawScoreHistoryTrail(x + railW / 2, y + railH + 18, 0, true);
         }
 
@@ -1964,8 +1923,6 @@
           scoreBursts = scoreBursts.filter((burst) => burst.until > t);
           if (!scoreBursts.length) return;
           scoreBursts.forEach((burst, index) => drawScoreBubble(burst, t, index));
-          const latest = scoreBursts[scoreBursts.length - 1];
-          if (latest.chain > 1) drawChainOverlay(latest, t);
         }
 
         function drawScoreBubble(burst, t, index) {
@@ -1973,9 +1930,8 @@
           const fade = clamp((burst.until - t) / 0.3, 0, 1);
           const intro = clamp(age / 0.13, 0, 1);
           const positive = burst.amount > 0;
-          const escapee = burst.event === 'exit';
-          const label = escapee ? `ESCAPEE ${formatDelta(burst.amount)}` : formatDelta(burst.amount);
-          const size = escapee ? LABEL.body : LABEL.lead;
+          const label = formatDelta(burst.amount);
+          const size = LABEL.lead;
           const bubbleW = Math.ceil(measureLabel(label, size)) + 34;
           const bubbleH = Math.round(size + 22);
           const x = scoreBubbleX(burst, bubbleW);
@@ -2014,223 +1970,6 @@
             const bCarClearance = Math.abs(b - carX);
             return bHeroClearance * 3 + bCarClearance - (aHeroClearance * 3 + aCarClearance);
           })[0];
-        }
-
-        // The roadside callout is one plate at every viewport: the copy is
-        // measured and wrapped to fit, ornaments stay outside the plate, and
-        // when the shoulder is too thin to hold legible type the plate docks
-        // along the top edge instead of shrinking into the field.
-        function drawChainOverlay(burst, t) {
-          const age = Math.max(0, t - burst.at);
-          const fade = clamp((burst.until - t) / 0.35, 0, 1);
-          const positive = burst.amount > 0;
-          const skin = positive
-            ? { fill: 'rgba(9, 48, 30, 0.94)', edge: PAYOUT.winEdge, accent: '#3ddc84' }
-            : { fill: 'rgba(56, 12, 14, 0.94)', edge: PAYOUT.lossEdge, accent: '#ff6f62' };
-          const place = chainOverlayPlacement(burst);
-          const layout = layoutCallout(chainCopy(burst), place.textWidth, place.minSize, place.maxSize);
-          const badgeSize = Math.round(clamp(layout.size * 0.56, 11, 19));
-          const textBlock = layout.lines.length * layout.lineHeight;
-          const plateW = place.plateWidth;
-          const plateH = Math.round(textBlock + badgeSize + 42);
-          const y = place.dock === 'top' ? Math.round(12 + plateH / 2) : place.y;
-          const intro = easeOutQuart(clamp(age / 0.34, 0, 1));
-          const rise = prefersReducedMotion ? 0 : (1 - intro) * 12;
-          const pop = prefersReducedMotion ? 1 : 0.93 + intro * 0.07;
-
-          ctx.save();
-          ctx.globalAlpha = fade;
-          ctx.translate(place.x, y + rise);
-          ctx.scale(pop, pop);
-
-          if (burst.milestone) drawCalloutGlow(plateW, plateH, skin.accent, t);
-          drawPlate(-plateW / 2, -plateH / 2, plateW, plateH, skin.fill, skin.edge);
-
-          const top = -plateH / 2 + 16;
-          layout.lines.forEach((line, index) => {
-            drawPixelText(line, 0, top + index * layout.lineHeight + layout.size * 0.8, layout.size, PAYOUT.ink, 'center');
-          });
-
-          const ruleY = Math.round(top + textBlock + 5);
-          const ruleW = Math.round(plateW * 0.4);
-          rect(-ruleW / 2, ruleY, ruleW, 2, skin.accent);
-          drawChainTally(burst, place.textWidth, badgeSize, ruleY + badgeSize + 9, skin);
-          ctx.restore();
-        }
-
-        // The old badge just said "x3", which reads as a points multiplier it
-        // never was. Lead with the points the run actually banked, in the same
-        // bright ink as the payout chips, then say how long the run is.
-        function drawChainTally(burst, maxWidth, size, baseY, skin) {
-          const points = formatDelta(burst.chainTotal);
-          const pointsW = measureLabel(points, size);
-          const gap = size * 1.05;
-          const runText = chainRunText(burst, maxWidth - pointsW - gap, size);
-          const totalW = pointsW + (runText ? gap + measureLabel(runText, size) : 0);
-          const x = -totalW / 2;
-          drawPixelText(points, x, baseY, size, PAYOUT.ink, 'left');
-          if (runText) drawPixelText(runText, x + pointsW + gap, baseY, size, skin.accent, 'left');
-        }
-
-        function chainRunText(burst, room, size) {
-          if (room <= 0) return '';
-          const long = `${burst.chain} IN A ROW`;
-          if (measureLabel(long, size) <= room) return long;
-          const short = `x${burst.chain}`;
-          return measureLabel(short, size) <= room ? short : '';
-        }
-
-        // A milestone glows and breathes instead of throwing pixel rays across
-        // the copy, which is what used to make the words unreadable.
-        function drawCalloutGlow(plateW, plateH, color, t) {
-          const pulse = prefersReducedMotion ? 0.5 : 0.35 + Math.abs(Math.sin(t * 2.6)) * 0.45;
-          ctx.save();
-          ctx.globalAlpha *= pulse;
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 28;
-          ctx.fillStyle = color;
-          roundedPath(-plateW / 2, -plateH / 2, plateW, plateH, PANEL_RADIUS);
-          ctx.fill();
-          ctx.restore();
-        }
-
-        function chainOverlayPlacement(burst) {
-          const roadRight = roadLeft + roadWidth;
-          const leftRoom = Math.max(0, roadLeft - 10);
-          const rightRoom = Math.max(0, width - roadRight - 10);
-          let side = burst.side;
-          if (side < 0 && leftRoom < rightRoom - 24) side = 1;
-          if (side > 0 && rightRoom < leftRoom - 24) side = -1;
-
-          if (roadLeft >= COMPACT_GUTTER) {
-            const room = side < 0 ? leftRoom : rightRoom;
-            const plateWidth = Math.round(Math.min(room - 18, CALLOUT_MAX_W));
-            return {
-              dock: 'gutter',
-              plateWidth,
-              textWidth: plateWidth - 22,
-              minSize: 17,
-              maxSize: 34,
-              x: Math.round(side < 0 ? 6 + room / 2 : roadRight + 4 + room / 2),
-              y: heroScreenY - clamp(height * 0.2, 120, 175),
-            };
-          }
-
-          const pad = clamp(width * 0.025, 14, 28);
-          const left = 5 + compactRailWidth() + 12;
-          const right = width - pad;
-          const plateWidth = Math.round(clamp(right - left, 118, CALLOUT_MAX_W));
-          return {
-            dock: 'top',
-            plateWidth,
-            textWidth: plateWidth - 22,
-            minSize: 16,
-            maxSize: 28,
-            x: Math.round(left + (right - left) / 2),
-            y: 0,
-          };
-        }
-
-        // Try the largest size whose wrapped copy still fits two lines, so a
-        // wide shoulder gets a headline and a thin one degrades to smaller
-        // type rather than to text that spills over the road.
-        function layoutCallout(text, maxWidth, minSize, maxSize) {
-          for (let size = maxSize; size >= minSize; size -= 1) {
-            const lines = wrapLabelLines(text, size, maxWidth);
-            if (calloutFits(lines, size, maxWidth)) {
-              return { size, lines, lineHeight: Math.round(size * 1.16) };
-            }
-          }
-          // Nothing fits at the preferred floor, so keep shrinking rather than
-          // let a long word run off the shoulder and onto the road.
-          let size = minSize;
-          let lines = wrapLabelLines(text, size, maxWidth);
-          while (size > 12 && !calloutFits(lines, size, maxWidth)) {
-            size -= 1;
-            lines = wrapLabelLines(text, size, maxWidth);
-          }
-          return { size, lines: lines.slice(0, CALLOUT_MAX_LINES), lineHeight: Math.round(size * 1.16) };
-        }
-
-        function calloutFits(lines, size, maxWidth) {
-          return lines.length <= CALLOUT_MAX_LINES
-            && lines.every((line) => measureLabel(line, size) <= maxWidth);
-        }
-
-        function wrapLabelLines(text, size, maxWidth) {
-          const lines = [];
-          let line = '';
-          for (const word of text.split(' ')) {
-            const next = line ? `${line} ${word}` : word;
-            if (line && measureLabel(next, size) > maxWidth) {
-              lines.push(line);
-              line = word;
-            } else {
-              line = next;
-            }
-          }
-          if (line) lines.push(line);
-          return lines;
-        }
-
-        // Copy answers what actually just happened - what got passed, how bad
-        // the hit was, how deep the run is - instead of drawing from one flat
-        // list. Five phrases indexed by a cycling counter meant the same five
-        // came back in the same order all session.
-        const CHAIN_COPY = {
-          pass: [
-            'CLEAN PASS', 'TWO WIDE', 'HOT LAP', 'FULL THROTTLE', 'SLICED THROUGH',
-            'FOUND THE GAP', 'WENT AROUND', 'STUCK THE MOVE', 'NICE LINE', 'THREADED IT',
-            'ON THE MOVE', 'GAP CLOSED', 'OUTBRAKED', 'SIDE BY SIDE', 'DOWN THE INSIDE',
-          ],
-          bigPass: [
-            'CLEARED THE RIG', 'PAST THE TRUCK', 'AROUND THE BUS', 'BIG ONE DOWN',
-            'OUTRAN THE RIG', 'TRUCK DISPATCHED', 'WIDE LOAD CLEARED',
-          ],
-          lost: [
-            'GOT PASSED', 'OFF PACE', 'LOST POSITION', 'BACK MARKER', 'FIND A GAP',
-            'WRONG LANE', 'BOXED OUT', 'TOO SLOW', 'DROPPED ONE', 'LEFT BEHIND',
-            'STUCK BEHIND', 'LOSING TOUCH', 'SHOULD HAVE MOVED',
-          ],
-          trucked: [
-            'TRUCKED', 'EIGHTEEN WHEELS', 'BIG RIG WINS', 'FLATTENED',
-            'THE RIG GOT YOU', 'SEMI TROUBLE', 'ROLLED RIGHT OVER', 'THAT ONE HURT',
-          ],
-          exit: [
-            'ESCAPEE',
-          ],
-          // Milestones escalate by tier, so twenty straight cannot read the
-          // same as five.
-          runs: [
-            ['FIVE STRAIGHT', 'HIGH FIVE', 'ON A ROLL', 'FIVE IN A ROW'],
-            ['TEN STRAIGHT', 'DOUBLE DIGITS', 'ROLLING NOW', 'TEN AND COUNTING'],
-            ['FIFTEEN UP', 'UNSTOPPABLE', 'PURE PACE', 'LAPPING THEM'],
-            ['RAMPAGE', 'NOBODY LEFT', 'ALL COMERS', 'VICTORY LAP', 'ABSOLUTE PACE'],
-          ],
-          slides: [
-            ['FIVE LOST', 'ROUGH PATCH', 'SLIPPING', 'FIVE DOWN'],
-            ['TEN DOWN', 'REALLY SLIPPING', 'TEN LOST', 'GOING BACKWARDS'],
-            ['FIFTEEN DOWN', 'DISASTER LAP', 'NOTHING WORKING'],
-            ['TOTAL COLLAPSE', 'ROCK BOTTOM', 'PARKING LOT', 'PULL OVER'],
-          ],
-        };
-
-        function chainCopy(burst) {
-          const positive = burst.amount > 0;
-          if (burst.milestone) {
-            const tiers = positive ? CHAIN_COPY.runs : CHAIN_COPY.slides;
-            const index = clamp(Math.floor(burst.chain / 5) - 1, 0, tiers.length - 1);
-            return pickCopy(tiers[index], burst);
-          }
-          if (burst.event === 'exit') return pickCopy(CHAIN_COPY.exit, burst);
-          if (!positive && burst.amount <= -5) return pickCopy(CHAIN_COPY.trucked, burst);
-          if (positive && burst.kind !== 'car') return pickCopy(CHAIN_COPY.bigPass, burst);
-          return pickCopy(positive ? CHAIN_COPY.pass : CHAIN_COPY.lost, burst);
-        }
-
-        function pickCopy(pool, burst) {
-          const seed = burst.chain * 7.71 + burst.variant * 13.37 + Math.abs(burst.chainTotal) * 2.93;
-          return pool[Math.floor(hash01(seed) * pool.length) % pool.length];
         }
 
         // arcTo rather than roundRect: same corners everywhere, including

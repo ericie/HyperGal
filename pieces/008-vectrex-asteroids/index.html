@@ -2011,8 +2011,6 @@
         ctx.fillStyle = `${LINE}.82)`;
         ctx.fillText(String(score).padStart(5, '0'), 18, 18);
         for (let i = 0; i < ship.lives; i++) drawLifeIcon(22 + i * 22, 45);
-        ctx.textAlign = 'right';
-        ctx.fillText(`${playerControl ? 'PILOT' : 'AUTO'} ${bullets.length}/${MAX_BULLETS}`, W - 18, 18);
         if (gameOver) {
           ctx.textAlign = 'center';
           ctx.font = '28px ui-monospace, SFMono-Regular, Menlo, monospace';

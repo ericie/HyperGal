@@ -629,7 +629,7 @@
 
           if (player.row <= 0) {
             player.dead = true;
-            status.textContent = 'Hazard crossed the summit. The territory race continues.';
+            status.textContent = 'Hazard crossed the summit.';
             return;
           }
 
@@ -732,7 +732,7 @@
             if (ball.targetId === player.id) ball.targetId = null;
             splats.push({ x: pp.x, y: pp.y + halfW * 0.25, hue: player.hue, at: matchTime });
             makeSparks(pp, player.hue, 11);
-            status.textContent = 'Hazard flattened. The territory race continues.';
+            status.textContent = 'Hazard flattened.';
           }
         }
 

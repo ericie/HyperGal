@@ -379,7 +379,6 @@
           drawBall();
           drawFlash();
           drawScanlines();
-          drawCaption();
           if (showDebug) drawDebug();
         }
 
@@ -487,15 +486,6 @@
         function drawScanlines() {
           ctx.fillStyle = 'rgba(0,0,0,0.16)';
           for (let y = 0; y < viewportH; y += 3) ctx.fillRect(0, y, viewportW, 1);
-        }
-
-        function drawCaption() {
-          ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'alphabetic';
-          ctx.fillStyle = 'rgba(255,255,255,0.34)';
-          ctx.fillText('Paddle · 2026 · plays every ball · click to reseed', netX, viewportH - 8);
-          ctx.textAlign = 'left';
         }
 
         function drawDebug() {

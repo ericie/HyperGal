@@ -42,24 +42,16 @@ Obstacles appear on the highway: construction, police cars, accidents, and
 road animals. The yellow car is the only car that scores: each gray car it
 passes adds one point, each car that passes it costs one point, and a semi
 truck passing it costs five. A car that takes an exit within twenty-four meters
-in front of the hero is an `ESCAPEE` and costs ten points; more distant exits
+in front of the hero is an escapee and costs ten points; more distant exits
 are neutral. Scores can go negative. Gray cars can take
 diagonal exit ramps and leave the highway. Click the piece to reseed the
 traffic.
 
 The permanent score bank lives entirely in the roadside field so the highway
-remains visible. Each pass or loss produces a compact speech-bubble payout near
-the passed car on the side farthest from the hero. Longer runs raise a roadside
-callout panel: racing-language copy measured and wrapped to fit the shoulder it
-sits in, with an accent rule and, below it, the points the run has banked
-followed by its length. The copy answers what actually happened - an ordinary
-pass, a truck or bus cleared, a five-point hit from a semi, a run five or
-twenty deep - and is chosen by hashing the event rather than cycling an index,
-so a long session does not loop the same handful of phrases. Milestone copy
-escalates by tier, and milestones glow and breathe rather than throwing marks
-across the words. Where
-the shoulder is too thin to hold legible type, the callout docks along the top
-edge rather than shrinking into the field. Every label is bold monospace on a
+remains visible: one plate holding the score, with no title above it. Each pass
+or loss produces a compact speech-bubble payout near the passed car on the side
+farthest from the hero, showing only the points. There are no callout phrases,
+no `WAIT` tag and no on-screen title; every label is bold monospace on a
 rounded, shadowed panel, sized against measured text.
 Recent results survive as a small roadside trail rather than a second
 scoreboard. Road-width transitions and the ramp surface are rasterized as
