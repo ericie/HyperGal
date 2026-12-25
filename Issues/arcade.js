@@ -488,6 +488,9 @@
           const speed = zone.paces[zone.items.indexOf(item)];
           return (item.offsetTop + item.offsetHeight + item.offsetWidth*.1 + 8) / speed;
         })));
+        // On phones the runway ends at the last machine, so the pinned sign leaves with it
+        // rather than hanging alone while the machines climb out under the nav.
+        if (zone.native) zone.travel = Math.max(0,zone.travel - zone.el.offsetHeight);
         runway.style.setProperty('--exit-distance',zone.travel+'px');
         zone.span = zone.native ? zone.el.offsetHeight : hero.offsetHeight;
         zone.runwayTop = runway.getBoundingClientRect().top+scrollY;
@@ -525,7 +528,7 @@
       zone.lastDistance = distance;
       if (!zone.native) zone.items.forEach((item,i) => { item.style.transform = `translateY(${-distance*zone.paces[i]}px)`; });
       const rise = clamp(distance/zone.span);
-      drawTitleDepth(rise);
+      drawTitleDepth(zone.native ? 0 : rise);
       zone.drawings.forEach((draw,i) => {
         const [start,turn] = zone.angles[i];
         draw(start+turn*rise);

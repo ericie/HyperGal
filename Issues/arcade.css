@@ -362,19 +362,31 @@ h1{margin:0;line-height:1}
     display:block;width:98%;margin:var(--sign-gap) 1% 0;
     height:calc((100svh - var(--nav-height,53px)) * .63);
   }
-  .zone--entry {inset:0 0 auto;height:calc(100svh - var(--nav-height,53px))}
 }
+/* Half-width machines cascade down past the fold (left, right, then the front one centred);
+   floors are fractions of one screen, so the third arrives as the page scrolls. */
 @media (max-width:700px) and (orientation:portrait) {
+  .zone--entry {inset:0 0 auto;height:calc(100svh - var(--nav-height,53px))}
   .zone--entry .zone-works {width:100%}
   .zone--entry .cabinet:nth-child(n) {
-    --pace:1;--cabinet-stroke:1.25px;width:40%;transform:none;
-    top:calc(var(--floor) - 40vw * 1.76);
+    --pace:1;--cabinet-stroke:1.25px;width:50%;transform:none;
+    top:calc(var(--floor) - 50vw * 1.76);
   }
-  .zone--entry .cabinet:nth-child(1) {--angle:-26deg;--turn:70deg;--floor:80%;left:1%;z-index:1}
-  .zone--entry .cabinet:nth-child(2) {--angle:28deg;--turn:-75deg;--floor:89%;left:58%;z-index:2}
-  .zone--entry .cabinet:nth-child(3) {--angle:-8deg;--turn:60deg;--floor:99%;left:28%;z-index:3}
-  .scroll-flat .entrance {height:calc(100svh - var(--nav-height,53px))}
-  .scroll-flat .marquee-face {inset:5% 1% auto;height:63%}
+  .zone--entry .cabinet:nth-child(1) {--angle:-26deg;--turn:70deg;--floor:96%;left:-1%;z-index:1}
+  .zone--entry .cabinet:nth-child(2) {--angle:28deg;--turn:-75deg;--floor:128%;left:51%;z-index:2}
+  .zone--entry .cabinet:nth-child(3) {--angle:-8deg;--turn:60deg;--floor:160%;left:24%;z-index:3}
+  .scroll-flat .entrance {height:calc((100svh - var(--nav-height,53px)) * 1.66)}
+  .scroll-flat .marquee-face {
+    inset:calc((100svh - var(--nav-height,53px)) * .05) 1% auto;
+    height:calc((100svh - var(--nav-height,53px)) * .63);
+  }
+  /* The feedback bands only show as stripes above and below a full-width set, so on phones
+     they stay faint and fade out before the title and the picker. */
+  .tv-signal {
+    opacity:.42;
+    -webkit-mask-image:linear-gradient(transparent 14%,#000 30%,#000 66%,transparent 80%);
+    mask-image:linear-gradient(transparent 14%,#000 30%,#000 66%,transparent 80%);
+  }
 }
 .scroll-flat .zone--carousel {height:auto}
 .scroll-flat .zone-sticky {position:static;height:auto;overflow:visible;display:block}
