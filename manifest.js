@@ -840,8 +840,8 @@ window.HMC_MANIFEST = {
       "category": "nature",
       "type": "generative",
       "thumbnail": "thumbnail.jpg",
-      "description": "Small geometric collectors graze a field of abstract plants. Each cycles through color as it swells, then bursts and sows a new generation in its final hue.",
-      "updated": "2026-12-19"
+      "description": "Tiny grazers gather plants across a wide field. Each meal swells their soft, banded bodies until they burst and sow new plants in the color of their outermost layer.",
+      "updated": "2026-12-26"
     }
   ]
 };

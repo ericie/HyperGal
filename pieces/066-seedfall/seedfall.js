@@ -17,7 +17,8 @@
       return 'rgb('+channels.join(',')+')';
     });
   });
-  const pod = new Path2D('M1 0 L.47 .83 L-.54 .79 L-1 0 L-.54 -.79 L.47 -.83Z');
+  const wrapColor = i => (i % colors.length + colors.length) % colors.length;
+  let viewScale;
   const tau = Math.PI * 2;
   const random = (a,b) => a + (b-a)*Math.random();
   const choose = n => Math.floor(Math.random()*n);
@@ -38,6 +39,14 @@
     // Twin pennants
     new Path2D('M-1 0 L-1 -15 L-9 -18 L-12 -27 Q-1 -28 1 -18 L2 -12 Q5 -23 14 -24 L13 -16 L2 -9 L1 0Z')
   ];
+  // At field scale, small plants read as grains, commas, clefts and tiny fans.
+  const marks = [
+    new Path2D('M-4 1 Q-9 -10 4 -21 Q10 -9 -4 1Z'),
+    new Path2D('M0 0 Q-9 -2 -12 -12 Q-5 -15 0 -8 Q4 -17 10 -15 Q10 -5 0 0Z'),
+    new Path2D('M-4 -1 C-9 -3 -8 -12 -2 -16 C4 -21 10 -15 8 -9 C5 -3 0 -7 -1 -2Z'),
+    new Path2D('M-3 0 L-6 -7 L0 -22 L5 -16Z'),
+    new Path2D('M0 0 Q-9 -4 -8 -17 L-2 -12 L3 -23 Q7 -10 0 0Z')
+  ];
   let soil;
   function makeSoil() {
     soil=new Path2D();
@@ -48,7 +57,7 @@
   }
   function field() {
     beds = [];
-    const gap = Math.max(23,Math.min(36,Math.sqrt(w*h/830)));
+    const gap = Math.max(27, Math.sqrt(w*h/2480));
     const phase = random(0,tau);
     for (let y=0; y<h+gap; y+=gap) {
       for (let x=0; x<w+gap; x+=gap) {
@@ -67,24 +76,29 @@
     grazers = Array.from({length:grazersCount()},(_,i)=>grazer(i));
   }
 
-  function grazersCount() { return Math.max(4,Math.min(13,Math.round(w*h/92000))); }
+  function grazersCount() { return Math.max(7,Math.min(29,Math.round(w*h/186000))); }
 
   function grazer(i) {
-    const limit = 10+choose(5);
+    const limit = 27+choose(10);
     const meals=Math.floor(limit*(i+.25)/grazersCount());
-    const base=choose(colors.length), steps=8+choose(4);
-    return {x:random(w*.08,w*.92), y:random(h*.12,h*.88), angle:random(0,tau),
-      limit, meals, mass:meals, trail:[], trailClock:0,
-      base, steps, hue:(base+steps)%colors.length, target:null, pulse:0, charge:0,
-      speed:random(34,49), phase:random(0,tau), rest:0};
+    const base=choose(colors.length), steps=7+choose(4);
+    const stride=[1,-1,2,-2][choose(4)];
+    const angle=random(0,tau);
+    return {x:random(w*.08,w*.92), y:random(h*.12,h*.88), angle, bearing:angle,
+      limit, meals, mass:meals, pigments:[],
+      base, steps, stride, hue:wrapColor(base+stride*steps), target:null, pulse:0, charge:0,
+      speed:random(50,73), phase:random(0,tau), bulk:random(86,108), lobes:2+choose(3), stretch:random(.91,1.22), rest:0, bite:0};
   }
 
   function acquire(g) {
     let best = Infinity;
+    const radius = bodyRadius(g);
+    const mouthX = g.x + radius * .75 * Math.cos(g.angle);
+    const mouthY = g.y + radius * .75 * Math.sin(g.angle);
     for (const p of beds) {
       if (time-p.born < .65 || p.owner || p.x<4 || p.y<4 || p.x>w-4 || p.y>h-4) continue;
       const dx = p.x-g.x, dy = p.y-g.y;
-      const score = (dx*dx+dy*dy)*random(.75,1.25);
+      const score = (Math.hypot(p.x-mouthX,p.y-mouthY) + Math.max(0,radius-Math.hypot(dx,dy)))*random(.88,1.12);
       if (score<best) { best = score; g.target = p; }
     }
     if (g.target) g.target.owner = g;
@@ -93,6 +107,7 @@
   function burst(g) {
     const speed=Math.max(w,h)*.57;
     const seeds=[], fliers=[], husks=[];
+    const flightChance=Math.min(.11,105/beds.length);
     const direction=random(0,tau), phase=random(0,tau);
     for (const p of beds) {
       const dx=p.x-g.x, dy=p.y-g.y, bearing=Math.atan2(dy,dx);
@@ -103,18 +118,18 @@
       if (distance>65 && lobe+random(-.45,.45)<-.18) continue;
       const at=.22+distance/speed+random(.03,.22);
       seeds.push({p,at});
-      if (Math.random()<.11) fliers.push({p,at,bend:random(-.14,.14),width:random(.7,2.2)});
+      if (Math.random()<flightChance) fliers.push({p,at,bend:random(-.14,.14),width:random(.7,2.2)});
     }
     for (let i=0;i<12;i++) {
       const a=direction+i*tau/12+random(-.12,.12);
       husks.push({a,reach:random(33,86),spin:random(-2,2),width:random(2,4)});
     }
     seeds.sort((a,b)=>a.at-b.at);
-    waves.push({x:g.x,y:g.y,hue:g.hue,age:0,seeds,index:0,fliers,husks});
+    waves.push({x:g.x,y:g.y,hue:g.hue,radius:bodyRadius(g),age:0,seeds,index:0,fliers,husks});
     g.rest=.73;
-    g.meals=0; g.mass=0; g.trail=[]; g.base=g.hue; g.charge=0;
-    g.steps=8+choose(4);
-    g.hue=(g.base+g.steps)%colors.length;
+    g.meals=0; g.mass=0; g.pigments=[]; g.base=g.hue; g.charge=0;
+    g.steps=7+choose(4);
+    g.hue=wrapColor(g.base+g.stride*g.steps);
   }
 
   function update(dt) {
@@ -122,12 +137,7 @@
     for (const g of grazers) {
       if (g.rest>0) { g.rest=Math.max(0,g.rest-dt); continue; }
       g.mass += (g.meals-g.mass)*(1-Math.exp(-dt*9));
-      g.trailClock += dt;
-      if (g.trailClock>.095) {
-        g.trailClock-=.095;
-        g.trail.push({x:g.x,y:g.y,angle:g.angle});
-        if (g.trail.length>7) g.trail.shift();
-      }
+      g.bite = Math.max(0,g.bite-dt);
       g.pulse = Math.max(0,g.pulse-dt*3);
       if (g.meals >= g.limit) {
         g.charge+=dt;
@@ -141,14 +151,36 @@
       const heading=Math.atan2(dy,dx);
       const turn=Math.atan2(Math.sin(heading-g.angle),Math.cos(heading-g.angle));
       g.angle+=turn*(1-Math.exp(-dt*6));
+      const drift=Math.atan2(Math.sin(g.angle-g.bearing),Math.cos(g.angle-g.bearing));
+      g.bearing+=drift*(1-Math.exp(-dt*1.6));
       const step = Math.min(distance,g.speed*dt);
       const bend=clamp(distance/30)*.75;
       g.x+=step*((1-bend)*dx/(distance||1)+bend*Math.cos(g.angle));
       g.y+=step*((1-bend)*dy/(distance||1)+bend*Math.sin(g.angle));
-      if (distance < 6) {
+      if (distance < 4+bodyRadius(g)*.72 && g.bite === 0) {
+        g.bite=random(.24,.44);
+        const coat = Math.floor(g.meals*g.steps/g.limit);
+        g.pigments[coat] = p.color;
         p.born=time+random(22,44); p.owner=null; g.target=null; g.pulse=1; g.meals++;
       }
 
+    }
+    // Soft contact keeps adjacent adults readable while they graze the same bed.
+    const clearances=grazers.map(g=>bodyRadius(g)*.92);
+    for (let i=0;i<grazers.length;i++) {
+      const a=grazers[i];
+      for (let j=i+1;j<grazers.length;j++) {
+        const b=grazers[j], dx=b.x-a.x, dy=b.y-a.y;
+        const clearance=clearances[i]+clearances[j];
+        if (Math.abs(dx)>=clearance || Math.abs(dy)>=clearance) continue;
+        const distance=Math.hypot(dx,dy);
+        if (distance<=0 || distance>=clearance) continue;
+        const push=(clearance-distance)*Math.min(.5,dt*3)/distance;
+        a.x-=dx*push; a.y-=dy*push;
+        b.x+=dx*push; b.y+=dy*push;
+      }
+      a.x=Math.max(2,Math.min(w-2,a.x));
+      a.y=Math.max(2,Math.min(h-2,a.y));
     }
     for (const wave of waves) {
       wave.age+=dt;
@@ -169,10 +201,10 @@
       const t=age/.72, travel=1-(1-t)**2;
       ctx.globalAlpha=1-t*t;
       for (const shard of wave.husks) {
-        const a=shard.a, r=9+shard.reach*travel;
+        const a=shard.a, r=wave.radius*(.65+.25*Math.sin(3*a))+shard.reach*1.5*travel;
         const px=x+Math.cos(a)*r, py=y+Math.sin(a)*r;
         const angle=a+shard.spin*t, dx=Math.cos(angle), dy=Math.sin(angle);
-        const size=shard.width*(1-t);
+        const size=shard.width*2.2*(1-t);
         ctx.beginPath();ctx.moveTo(px+dx*size*3,py+dy*size*3);
         ctx.lineTo(px-dy*size,py+dx*size);ctx.lineTo(px-dx*size*2,py-dy*size*2);
         ctx.lineTo(px+dy*size,py-dx*size);ctx.closePath();ctx.fill();
@@ -194,6 +226,83 @@
     ctx.globalAlpha=1;
   }
 
+  function bodyRadius(g) {
+    return 3.2 + g.bulk * (g.mass/g.limit)**1.22;
+  }
+
+  // The outer membrane leans into a bite. Inner layers retain a quieter outline.
+  const contourSamples = Array.from({length:16}, (_,i)=>{
+    const angle=i*tau/16;
+    return {cos:Math.cos(angle),sin:Math.sin(angle),angle};
+  });
+
+  function profile(g,clock) {
+    return contourSamples.map(({cos,sin,angle})=>{
+      const wave=g.lobes*angle+g.phase+clock*.58;
+      const broad=.14*Math.sin(2*angle-g.phase)+.065*Math.cos(3*angle+clock);
+      const outside=1+broad+.19*Math.cos(wave)+.08*Math.sin(5*angle-clock)
+        +.20*g.pulse*Math.max(0,cos)**4;
+      const core=1+broad+.14*Math.cos(wave+1.1);
+      return {x:cos*g.stretch,y:sin/g.stretch,outside,core};
+    });
+  }
+
+  function membrane(points,radius,depth) {
+    const last=points[points.length-1];
+    const lastRadius=radius*(last.outside+(last.core-last.outside)*depth);
+    let x=lastRadius*last.x, y=lastRadius*last.y;
+    ctx.beginPath();
+    for (let i=0; i<=points.length; i++) {
+      const p=points[i%points.length];
+      const r=radius*(p.outside+(p.core-p.outside)*depth);
+      const nextX=r*p.x, nextY=r*p.y;
+      const midX=(x+nextX)/2, midY=(y+nextY)/2;
+      if (i===0) ctx.moveTo(midX,midY);
+      else ctx.quadraticCurveTo(x,y,midX,midY);
+      x=nextX; y=nextY;
+    }
+    ctx.closePath();
+  }
+
+  function eater(g) {
+    if (g.rest>.51) return;
+    const progress=clamp(g.mass/g.limit);
+    const phase=g.steps*progress;
+    const rim=g.charge>0 ? colors[g.hue] : wheel[Math.floor(wrapColor(g.base+g.stride*phase)*32)%wheel.length];
+    const clock=time*.85+g.phase;
+    const radius=bodyRadius(g)*(1+.036*g.pulse+.022*Math.sin(clock*2+g.charge*17))*clamp(1-g.rest/.52);
+    ctx.save();
+    ctx.translate(g.x,g.y);
+    ctx.rotate(g.bearing+.13*Math.sin(clock*.55));
+    const points=profile(g,clock);
+    membrane(points,radius,0);
+    ctx.strokeStyle=ink;
+    ctx.lineWidth=2.2/viewScale;
+    ctx.stroke();
+    ctx.fillStyle=rim;
+    ctx.fill();
+    // Older growth stays inside as each new coat is laid down around it.
+    for(let coat=Math.ceil(phase)-1;coat>=0;coat--) {
+      const portion=(3.2+g.bulk*(coat/g.steps)**1.22)/bodyRadius(g);
+      ctx.save();
+      const depth=1-portion;
+      ctx.translate(depth*radius*.23,depth*radius*.21*Math.sin(g.phase+.5*depth));
+      // Occasional narrow seams retain pigment from the plants this eater gathered.
+      const hasVein=coat%3===1 && g.pigments[coat]!==undefined;
+      if (hasVein) {
+        membrane(points,radius*portion,depth);
+        ctx.fillStyle=colors[g.pigments[coat]];
+        ctx.fill();
+      }
+      const inset=hasVein ? .974 : 1;
+      membrane(points,radius*portion*inset,depth);
+      ctx.fillStyle=colors[wrapColor(g.base+g.stride*coat)];
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   function render() {
     ctx.setTransform(ratio,0,0,ratio,0,0);
     ctx.fillStyle=ink;ctx.fillRect(0,0,w,h);
@@ -201,64 +310,30 @@
     for (const p of beds) {
       const age=time-p.born;
       if (age<=0) continue;
-      const pull=p.owner ? clamp(1-Math.hypot(p.x-p.owner.x,p.y-p.owner.y)/27) : 0;
+      const pull=p.owner ? clamp(1-(Math.hypot(p.x-p.owner.x,p.y-p.owner.y)-bodyRadius(p.owner)*.65)/24) : 0;
       const growth=clamp(age/.74);
       const rise=1-(1-growth)**3+.19*Math.sin(Math.PI*growth);
       const size=p.size*rise*(1-.75*pull);
       const angle=p.lean+(1-growth)*.8*Math.sin(p.phase*4)+.13*Math.sin(time*1.5+p.phase+p.x/130+p.y/200);
       const c=Math.cos(angle)*ratio*size,s=Math.sin(angle)*ratio*size;
       ctx.setTransform(c,s,-s,c,(p.x+(p.owner?p.owner.x-p.x:0)*pull)*ratio,(p.y+(p.owner?p.owner.y-p.y:0)*pull)*ratio);
-      ctx.fillStyle=colors[p.color];ctx.fill(shapes[p.form],'evenodd');
+      const silhouette = p.size * viewScale * 30 < 11 ? marks[p.form] : shapes[p.form];
+      ctx.fillStyle=colors[p.color];ctx.fill(silhouette,'evenodd');
     }
     ctx.setTransform(ratio,0,0,ratio,0,0);
     for (const wave of waves) scatter(wave);
-    for (const g of grazers) {
-      if (g.rest>.51) continue;
-      const progress=g.mass/g.limit;
-      const peak=g.charge>0;
-      const tint=peak?colors[g.hue]:wheel[Math.floor((g.base+g.steps*progress*progress)*32)%wheel.length];
-      const r=(7+progress*12+g.pulse*1.4+(peak?Math.sin(g.charge*24+g.phase)*1.2:0))*clamp(1-g.rest/.52);
-      ctx.fillStyle=tint;
-      for (let i=0;i<g.trail.length;i++) {
-        const point=g.trail[i], size=(i+1)*.36;
-        ctx.globalAlpha=.13+i*.055;
-        ctx.beginPath();ctx.arc(point.x,point.y,size,0,tau);ctx.fill();
-      }
-      ctx.globalAlpha=1;
-      ctx.save();ctx.translate(g.x,g.y);ctx.rotate(g.angle);ctx.scale(r,r);
-      if (peak) {
-        const open=clamp(g.charge/.9);
-        ctx.lineWidth=.10;ctx.strokeStyle=tint;
-        for (let side=0;side<6;side++) {
-          const a=side*tau/6;
-          const x=Math.cos(a), y=Math.sin(a);
-          const reach=1.02+.43*open;
-          ctx.beginPath();
-          ctx.moveTo(x*reach-y*.16,y*reach+x*.16);
-          ctx.lineTo(x*(reach+.13),y*(reach+.13));
-          ctx.lineTo(x*reach+y*.16,y*reach-x*.16);
-          ctx.stroke();
-        }
-      }
-      ctx.strokeStyle=ink;ctx.lineWidth=.32;ctx.stroke(pod);
-      ctx.fillStyle=tint;ctx.fill(pod);
-      ctx.lineWidth=.072;ctx.strokeStyle='#fff1cc';ctx.stroke(pod);
-      ctx.scale(.69,.69);ctx.fillStyle=ink;ctx.fill(pod);
-      ctx.scale(.78,.78);ctx.fillStyle=tint;ctx.fill(pod);
-      ctx.fillStyle='#fff1cc';ctx.beginPath();ctx.arc(.06,0,.22,0,tau);ctx.fill();
-      ctx.restore();
-    }
+    for (const g of grazers) eater(g);
   }
 
   function resize() {
     const oldW=w,oldH=h;
-    const scale=Math.max(.83,innerWidth/1600,innerHeight/1000);
+    const scale=Math.max(.83,innerWidth/1600,innerHeight/1000)*.46;
+    viewScale=scale;
     w=Math.max(1,innerWidth/scale);h=Math.max(1,innerHeight/scale);
     ratio=Math.min(Math.min(2,devicePixelRatio||1)*scale,Math.sqrt(3200000/(w*h)));
     canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
     if (!oldW) field();
     else {
-      for (const g of grazers) g.trail=[];
       for (const item of [...beds,...grazers,...waves]) {
         item.x*=w/oldW;item.y*=h/oldH;
       }
