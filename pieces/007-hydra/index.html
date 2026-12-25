@@ -21,7 +21,7 @@
         letter-spacing: 0.06em;
         text-transform: uppercase;
       }
-      #palette-panel.is-collapsed { width: auto; min-width: 132px; }
+      #palette-panel[hidden] { display: none; }
       .palette-panel__header {
         display: flex;
         align-items: center;
@@ -30,7 +30,6 @@
         padding-left: 10px;
       }
       .palette-panel__title { margin: 0; font: inherit; }
-      #palette-toggle,
       .palette-option {
         appearance: none;
         border: 0;
@@ -41,17 +40,11 @@
         text-transform: inherit;
         cursor: pointer;
       }
-      #palette-toggle {
-        align-self: stretch;
-        padding: 0 10px;
-        background: transparent;
-        border-left: 1px solid rgba(255, 255, 255, 0.24);
-      }
       #palette-options { border-top: 1px solid rgba(255, 255, 255, 0.32); }
       .palette-option {
         position: relative;
         display: grid;
-        grid-template-columns: 72px 1fr;
+        grid-template-columns: 84px 1fr;
         align-items: center;
         gap: 8px;
         width: 100%;
@@ -66,8 +59,6 @@
         background: #fff;
         color: #000;
       }
-      #palette-toggle:hover { background: #1a1a1a; }
-      #palette-toggle:focus-visible,
       .palette-option:focus-visible {
         z-index: 1;
         outline: 2px solid #fff;
@@ -88,10 +79,9 @@
     <script defer src="https://bakalytics.com/bakalytics.js" data-property="8c7d566e-6125-40d6-8921-d634e1d7f0ea"></script>
   </head>
   <body>
-    <section id="palette-panel" aria-label="Palette controls">
+    <section id="palette-panel" aria-label="Palette controls" hidden>
       <header class="palette-panel__header">
         <h1 class="palette-panel__title">Palette</h1>
-        <button id="palette-toggle" type="button" aria-expanded="true" aria-controls="palette-options">Hide</button>
       </header>
       <div id="palette-options" role="radiogroup" aria-label="Choose a palette"></div>
     </section>
@@ -116,7 +106,6 @@
       const ctx = canvas.getContext('2d');
       const palettePanel = document.getElementById('palette-panel');
       const paletteOptions = document.getElementById('palette-options');
-      const paletteToggle = document.getElementById('palette-toggle');
       ctx.imageSmoothingEnabled = false;
 
       // ---- tunables -------------------------------------------------------
@@ -1572,12 +1561,18 @@
       }
 
       palettePanel.addEventListener('click', event => event.stopPropagation());
-      paletteToggle.addEventListener('click', () => {
-        const open = paletteToggle.getAttribute('aria-expanded') !== 'true';
-        paletteToggle.setAttribute('aria-expanded', String(open));
-        paletteToggle.textContent = open ? 'Hide' : 'Show';
-        paletteOptions.hidden = !open;
-        palettePanel.classList.toggle('is-collapsed', !open);
+      // H shows or hides the palette selector; it starts hidden on Neon.
+      addEventListener('keydown', event => {
+        if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key === 'h' || event.key === 'H') {
+          palettePanel.hidden = !palettePanel.hidden;
+        } else if (event.key === 'Escape' && !palettePanel.hidden) {
+          palettePanel.hidden = true;
+        } else {
+          return;
+        }
+        if (palettePanel.contains(document.activeElement)) document.activeElement.blur();
+        if (!palettePanel.hidden) paletteOptions.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
       });
       addEventListener('click', reset);
       addEventListener('resize', () => { resize(); reset(); });

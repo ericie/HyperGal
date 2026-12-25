@@ -69,11 +69,12 @@ on a neighbour. Every square slides between cells, while square-width
 orthogonal joins keep the snake continuous through each bend. The grid stays
 crisp without either snapping or breaking the body into loose squares.
 
-**Palettes.** The control panel offers neon, vaporwave, and hokusai, with Neon
-selected by default. A chosen palette stays locked across reseeds. After a win,
-offspring stay within a narrow colour family around the winner. The family
-can slowly drift with successive winners, gradually changing the colours left
-in the field’s memory. Far and near shades alternate along the divided body.
+**Palettes.** The palette selector offers neon, vaporwave, and hokusai. It is
+hidden until H is pressed, and Neon is selected at load. A chosen palette
+stays locked across reseeds. After a win, offspring stay within a narrow
+colour family around the winner. The family can slowly drift with successive
+winners, gradually changing the colours left in the field’s memory. Far and
+near shades alternate along the divided body.
 
 **Memory.** Everything that has ever died is painted into a layer beneath the
 living as crosshatched cells in its own colour. Each corpse gets its own loose,
@@ -125,7 +126,7 @@ coverage.
 ## Interaction
 
 - **Palette option** — lock that palette and immediately reseed the board.
-- **Hide / Show** — collapse or reveal the palette panel.
+- **H** — show or hide the palette selector (hidden at load; Escape also hides it).
 - **Click the field** — reseed with the currently selected palette.
 
 ## Archival rule
