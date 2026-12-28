@@ -48,7 +48,30 @@
     new Path2D('M0 0 Q-9 -4 -8 -17 L-2 -12 L3 -23 Q7 -10 0 0Z')
   ];
   let soil;
+  const binSize = 128;
+  let bins, columns, rows;
+  function indexPlants() {
+    columns = Math.max(1, Math.ceil(w/binSize));
+    rows = Math.max(1, Math.ceil(h/binSize));
+    bins = Array.from({length: columns*rows}, () => []);
+    for (const p of beds) {
+      if (p.x >= 0 && p.x < w && p.y >= 0 && p.y < h) {
+        bins[Math.floor(p.y/binSize)*columns + Math.floor(p.x/binSize)].push(p);
+      }
+    }
+  }
+
+  function nearby(x,y,r,visit) {
+    const right=Math.min(columns-1,Math.floor((x+r)/binSize));
+    const bottom=Math.min(rows-1,Math.floor((y+r)/binSize));
+    for (let row=Math.max(0,Math.floor((y-r)/binSize));row<=bottom;row++) {
+      for (let col=Math.max(0,Math.floor((x-r)/binSize));col<=right;col++) {
+        for (const p of bins[row*columns+col]) visit(p);
+      }
+    }
+  }
   function makeSoil() {
+    indexPlants();
     soil=new Path2D();
     for (const p of beds) {
       const x=p.x+4,y=p.y+2;
@@ -68,7 +91,7 @@
         const form=(Math.floor((1+Math.sin(py/121-px/230))*2.4)+choose(2))%shapes.length;
         beds.push({x:px,y:py,color,form,size:random(.46,.99)*(1+.22*band),
           lean:random(-.42,.42)+.38*Math.sin(px/154+py/220), phase:random(-.7,.7),
-          born:Math.random()<(band<-.80?.68:.12) ? Infinity : -3,owner:null});
+          born:Math.random()<(band<-.80?.68:.12) ? Infinity : -3,eaten:-Infinity});
       }
     }
     makeSoil();
@@ -79,91 +102,122 @@
   function grazersCount() { return Math.max(7,Math.min(29,Math.round(w*h/186000))); }
 
   function grazer(i) {
-    const limit = 27+choose(10);
+    const limit = 118+choose(32);
     const meals=Math.floor(limit*(i+.25)/grazersCount());
     const base=choose(colors.length), steps=7+choose(4);
     const stride=[1,-1,2,-2][choose(4)];
     const angle=random(0,tau);
     return {x:random(w*.08,w*.92), y:random(h*.12,h*.88), angle, bearing:angle,
-      limit, meals, mass:meals, pigments:[],
+      limit, meals, mass:meals, pigments:[], mouthfuls:[], rethink:0,
       base, steps, stride, hue:wrapColor(base+stride*steps), target:null, pulse:0, charge:0,
-      speed:random(50,73), phase:random(0,tau), bulk:random(86,108), lobes:2+choose(3), stretch:random(.91,1.22), rest:0, bite:0};
+      speed:random(42,61), phase:random(0,tau), bulk:random(86,108), lobes:2+choose(3), stretch:random(.91,1.22), rest:0, bite:0};
   }
 
   function acquire(g) {
-    let best = Infinity;
-    const radius = bodyRadius(g);
-    const mouthX = g.x + radius * .75 * Math.cos(g.angle);
-    const mouthY = g.y + radius * .75 * Math.sin(g.angle);
-    for (const p of beds) {
-      if (time-p.born < .65 || p.owner || p.x<4 || p.y<4 || p.x>w-4 || p.y>h-4) continue;
-      const dx = p.x-g.x, dy = p.y-g.y;
-      const score = (Math.hypot(p.x-mouthX,p.y-mouthY) + Math.max(0,radius-Math.hypot(dx,dy)))*random(.88,1.12);
-      if (score<best) { best = score; g.target = p; }
+    const look = 72 + bodyRadius(g)*1.45;
+    const wander=g.angle+.44*Math.sin(time*.33+g.phase);
+    // Reflect the look-ahead point before the grazer reaches the edge of the bed.
+    const inset=Math.min(look*.64,w*.13,h*.13);
+    function reflect(v,extent) {
+      if (v<inset) return Math.min(extent-inset,2*inset-v);
+      if (v>extent-inset) return Math.max(inset,2*(extent-inset)-v);
+      return v;
     }
-    if (g.target) g.target.owner = g;
+    const aheadX=reflect(g.x+look*Math.cos(wander),w);
+    const aheadY=reflect(g.y+look*Math.sin(wander),h);
+    let best = Infinity;
+    g.target = null;
+    function consider(p) {
+      if (time-p.born<1 || p.x<5 || p.x>w-5 || p.y<5 || p.y>h-5) return;
+      const score=(p.x-aheadX)**2+(p.y-aheadY)**2;
+      if (score<best) { best=score; g.target=p; }
+    }
+    nearby(aheadX,aheadY,look,consider);
+    if (!g.target) beds.forEach(consider);
+    g.rethink = random(.65,1.05);
+  }
+
+  function takeBite(g) {
+    const radius=bodyRadius(g), cos=Math.cos(g.bearing), sin=Math.sin(g.bearing);
+    const reach=radius+12, width=radius*.70+10;
+    nearby(g.x,g.y,reach+width,p=>{
+      if (time-p.born<.75 || g.meals+g.mouthfuls.length>=g.limit) return;
+      const dx=p.x-g.x, dy=p.y-g.y;
+      const forward=dx*cos+dy*sin, side=dy*cos-dx*sin;
+      if (((forward-radius*.32)/(reach*.88))**2+(side/width)**2>1) return;
+      // Lift the actual plant out of its bed; it remains visible until swallowed.
+      g.mouthfuls.push({p,color:p.color,age:0,span:random(.52,.85),side:side/width});
+      p.eaten=time;
+      p.born=time+random(26,36);
+    });
+    g.bite=random(.10,.16);
   }
 
   function burst(g) {
-    const speed=Math.max(w,h)*.57;
-    const seeds=[], fliers=[], husks=[];
-    const flightChance=Math.min(.11,105/beds.length);
-    const direction=random(0,tau), phase=random(0,tau);
-    for (const p of beds) {
-      const dx=p.x-g.x, dy=p.y-g.y, bearing=Math.atan2(dy,dx);
-      const distance=Math.hypot(dx,dy);
-      // Wide lobes leave pockets of the previous generation between sowings.
-      const lobe=Math.cos(3*(bearing-direction)+.004*distance)
-        +.55*Math.sin(5*bearing+phase)+.5*Math.sin(p.y/87+p.x/133+phase);
-      if (distance>65 && lobe+random(-.45,.45)<-.18) continue;
-      const at=.22+distance/speed+random(.03,.22);
-      seeds.push({p,at});
-      if (Math.random()<flightChance) fliers.push({p,at,bend:random(-.14,.14),width:random(.7,2.2)});
+    const radius=bodyRadius(g), drops=[], seeds=[];
+    // The rim gives way in a few heavy lobes, each joined to the body by a neck.
+    const lobes=3+choose(3), rotation=g.bearing+random(-.5,.5);
+    for (let i=0;i<lobes;i++) {
+      const angle=rotation+tau*(i+random(-.24,.24))/lobes;
+      drops.push({angle, reach:i===0 ? 1.68 : random(.90,1.48), size:i===0 ? .49 : random(.19,.40),
+        bend:random(-.22,.22), phase:random(0,tau)});
     }
-    for (let i=0;i<12;i++) {
-      const a=direction+i*tau/12+random(-.12,.12);
-      husks.push({a,reach:random(33,86),spin:random(-2,2),width:random(2,4)});
-    }
+    nearby(g.x,g.y,radius*2.3,p=>{
+      const dx=(p.x-g.x)/radius, dy=(p.y-g.y)/radius;
+      let wet=Math.hypot(dx,dy)<.85;
+      for (const drop of drops) {
+        const along=dx*Math.cos(drop.angle)+dy*Math.sin(drop.angle);
+        const across=dy*Math.cos(drop.angle)-dx*Math.sin(drop.angle);
+        if (Math.hypot(along-Math.max(0,Math.min(drop.reach,along)),across)<drop.size) wet=true;
+      }
+      if (wet) seeds.push({p,at:.50+.46*Math.hypot(dx,dy)});
+    });
     seeds.sort((a,b)=>a.at-b.at);
-    waves.push({x:g.x,y:g.y,hue:g.hue,radius:bodyRadius(g),age:0,seeds,index:0,fliers,husks});
-    g.rest=.73;
+    waves.push({x:g.x,y:g.y,hue:g.hue,radius,age:0,seeds,index:0,drops,
+      bearing:g.bearing,skin:{...g},released:time});
+    g.rest=1.9;
     g.meals=0; g.mass=0; g.pigments=[]; g.base=g.hue; g.charge=0;
+    g.target=null; g.rethink=0; g.pulse=0;
     g.steps=7+choose(4);
     g.hue=wrapColor(g.base+g.stride*g.steps);
   }
 
   function update(dt) {
-    time += dt;
+    time+=dt;
     for (const g of grazers) {
       if (g.rest>0) { g.rest=Math.max(0,g.rest-dt); continue; }
-      g.mass += (g.meals-g.mass)*(1-Math.exp(-dt*9));
-      g.bite = Math.max(0,g.bite-dt);
-      g.pulse = Math.max(0,g.pulse-dt*3);
-      if (g.meals >= g.limit) {
-        g.charge+=dt;
-        if (g.charge>.95) burst(g);
+      for (let i=g.mouthfuls.length-1;i>=0;i--) {
+        const meal=g.mouthfuls[i];
+        meal.age+=dt;
+        if (meal.age<meal.span) continue;
+        g.mouthfuls.splice(i,1);
+        g.pigments[Math.floor(g.meals*g.steps/g.limit)]=meal.color;
+        g.meals++;
+      }
+      // Digest continuously. A mouthful from a dense clump takes longer to absorb.
+      const gain=(g.meals-g.mass)*(-Math.expm1(-dt*.74));
+      g.mass+=Math.min(gain,dt*g.limit/58);
+      const fullness=g.mass/g.limit;
+      g.pulse+=(Math.min(1,g.mouthfuls.length*.5)-g.pulse)*(-Math.expm1(-dt*4));
+      if (g.meals>=g.limit) {
+        if (fullness>.998) g.charge+=dt;
+        if (g.charge>1.55) burst(g);
         continue;
       }
-      if (!g.target) acquire(g);
-      const p = g.target;
-      if (!p) continue;
-      const dx = p.x-g.x, dy=p.y-g.y, distance=Math.hypot(dx,dy);
+      g.rethink-=dt;
+      if (g.rethink<=0 || (g.target && g.target.born>time)) acquire(g);
+      if (!g.target) continue;
+      const dx=g.target.x-g.x, dy=g.target.y-g.y;
       const heading=Math.atan2(dy,dx);
       const turn=Math.atan2(Math.sin(heading-g.angle),Math.cos(heading-g.angle));
-      g.angle+=turn*(1-Math.exp(-dt*6));
+      g.angle+=turn*(-Math.expm1(-dt*2.5));
       const drift=Math.atan2(Math.sin(g.angle-g.bearing),Math.cos(g.angle-g.bearing));
-      g.bearing+=drift*(1-Math.exp(-dt*1.6));
-      const step = Math.min(distance,g.speed*dt);
-      const bend=clamp(distance/30)*.75;
-      g.x+=step*((1-bend)*dx/(distance||1)+bend*Math.cos(g.angle));
-      g.y+=step*((1-bend)*dy/(distance||1)+bend*Math.sin(g.angle));
-      if (distance < 4+bodyRadius(g)*.72 && g.bite === 0) {
-        g.bite=random(.24,.44);
-        const coat = Math.floor(g.meals*g.steps/g.limit);
-        g.pigments[coat] = p.color;
-        p.born=time+random(22,44); p.owner=null; g.target=null; g.pulse=1; g.meals++;
-      }
-
+      g.bearing+=drift*(-Math.expm1(-dt*2));
+      const digesting=(g.meals+g.mouthfuls.length-g.mass)/g.limit;
+      const step=Math.min(Math.hypot(dx,dy),g.speed*dt/(1+5*digesting));
+      g.x+=step*Math.cos(g.angle); g.y+=step*Math.sin(g.angle);
+      g.bite-=dt;
+      if (g.bite<=0) takeBite(g);
     }
     // Soft contact keeps adjacent adults readable while they graze the same bed.
     const clearances=grazers.map(g=>bodyRadius(g)*.92);
@@ -186,44 +240,55 @@
       wave.age+=dt;
       while (wave.index<wave.seeds.length && wave.seeds[wave.index].at<=wave.age) {
         const p=wave.seeds[wave.index++].p;
-        p.color=wave.hue; p.born=time;
+        // Freshly stripped roots keep their bare recovery interval, even under a spill.
+        p.color=wave.hue;
+        if (time-p.eaten>=24) p.born=time;
       }
     }
-    waves=waves.filter(wave=>wave.index<wave.seeds.length || wave.age<.8);
+    waves=waves.filter(wave=>wave.age<2.45);
   }
 
-  function scatter(wave) {
-    const {x,y,age}=wave;
+  function liquid(wave) {
+    const {age,radius,x,y}=wave;
+    const flow=1-Math.exp(-age*2.6);
+    const core=radius*Math.max(0,1-age/1.8)**.66;
+    ctx.save(); ctx.translate(x,y);
     ctx.fillStyle=colors[wave.hue];
-    ctx.strokeStyle=colors[wave.hue];
-    ctx.lineCap='round';
-    if (age<.72) {
-      const t=age/.72, travel=1-(1-t)**2;
-      ctx.globalAlpha=1-t*t;
-      for (const shard of wave.husks) {
-        const a=shard.a, r=wave.radius*(.65+.25*Math.sin(3*a))+shard.reach*1.5*travel;
-        const px=x+Math.cos(a)*r, py=y+Math.sin(a)*r;
-        const angle=a+shard.spin*t, dx=Math.cos(angle), dy=Math.sin(angle);
-        const size=shard.width*2.2*(1-t);
-        ctx.beginPath();ctx.moveTo(px+dx*size*3,py+dy*size*3);
-        ctx.lineTo(px-dy*size,py+dx*size);ctx.lineTo(px-dx*size*2,py-dy*size*2);
-        ctx.lineTo(px+dy*size,py-dx*size);ctx.closePath();ctx.fill();
+    ctx.globalAlpha=clamp(age/.24)*(1-clamp((age-1.45)/1.0));
+    for (const drop of wave.drops) {
+      const angle=drop.angle+drop.bend*flow;
+      const distance=radius*(.51+(drop.reach-.51)*flow);
+      const r=radius*drop.size*(.68+.32*flow)*(1-.72*clamp((age-1.25)/1.2));
+      ctx.save(); ctx.rotate(angle);
+      const neck=1-clamp((age-.25)/(.65+drop.size));
+      if (neck>0) {
+        const base=core*.37, lip=core*.51*neck, throat=r*.89*neck;
+        ctx.beginPath(); ctx.moveTo(base,-lip);
+        ctx.bezierCurveTo(core,-lip,distance-r*1.4,-throat,distance,-r*.82*neck);
+        ctx.lineTo(distance,r*.82*neck);
+        ctx.bezierCurveTo(distance-r*1.4,throat,core,lip,base,lip);
+        ctx.closePath(); ctx.fill();
       }
+      ctx.beginPath();
+      ctx.ellipse(distance,0,r*(1.14+.12*Math.sin(age*5+drop.phase)),r*.90,drop.bend,0,tau);
+      ctx.fill(); ctx.restore();
     }
-    for (const seed of wave.fliers) {
-      const t=age/seed.at;
-      if (t>=1) continue;
-      const dx=seed.p.x-x, dy=seed.p.y-y;
-      const location=u=>{
-        const along=u*(2-u), across=seed.bend*Math.sin(Math.PI*u);
-        return {x:x+dx*along-dy*across,y:y+dy*along+dx*across};
-      };
-      const head=location(t), tail=location(Math.max(0,t-.025));
-      ctx.globalAlpha=.82-.44*t;
-      ctx.lineWidth=seed.width*(1-.4*t);
-      ctx.beginPath();ctx.moveTo(tail.x,tail.y);ctx.lineTo(head.x,head.y);ctx.stroke();
+    if (core>0) {
+      ctx.rotate(wave.bearing);
+      ctx.beginPath();ctx.ellipse(0,0,core,core*(.92+.07*flow),0,0,tau);ctx.fill();
     }
-    ctx.globalAlpha=1;
+    ctx.restore();
+    if (age<.66) {
+      // Advect the mature coats into the spill instead of swapping silhouettes.
+      const melt=clamp(age/.66);
+      ctx.save();
+      ctx.translate(x,y);ctx.rotate(wave.bearing);
+      ctx.scale(1+.15*melt,1-.24*melt);
+      ctx.rotate(-wave.bearing);ctx.translate(-wave.skin.x,-wave.skin.y);
+      ctx.globalAlpha=1-melt*melt*(3-2*melt);
+      eater(wave.skin,wave.released+age*.25);
+      ctx.restore();
+    }
   }
 
   function bodyRadius(g) {
@@ -264,13 +329,13 @@
     ctx.closePath();
   }
 
-  function eater(g) {
+  function eater(g, at=time) {
     if (g.rest>.51) return;
     const progress=clamp(g.mass/g.limit);
     const phase=g.steps*progress;
     const rim=g.charge>0 ? colors[g.hue] : wheel[Math.floor(wrapColor(g.base+g.stride*phase)*32)%wheel.length];
-    const clock=time*.85+g.phase;
-    const radius=bodyRadius(g)*(1+.036*g.pulse+.022*Math.sin(clock*2+g.charge*17))*clamp(1-g.rest/.52);
+    const clock=at*.85+g.phase;
+    const radius=bodyRadius(g)*(1+.012*g.pulse+.014*Math.sin(clock*1.5+g.charge*3))*clamp(1-g.rest/.52);
     ctx.save();
     ctx.translate(g.x,g.y);
     ctx.rotate(g.bearing+.13*Math.sin(clock*.55));
@@ -303,26 +368,55 @@
     ctx.restore();
   }
 
+  function swallow(g,meal) {
+    const t=clamp(meal.age/meal.span), ease=t*t*(3-2*t);
+    const radius=bodyRadius(g), cos=Math.cos(g.bearing), sin=Math.sin(g.bearing);
+    const side=meal.side*radius*.33;
+    const x=g.x+.43*radius*cos-side*sin, y=g.y+.43*radius*sin+side*cos;
+    const px=meal.p.x+(x-meal.p.x)*ease, py=meal.p.y+(y-meal.p.y)*ease;
+    const size=meal.p.size*(1+.4*Math.sin(t*Math.PI))*(1-t*t);
+    ctx.save();ctx.translate(px,py);
+    // A fleeting clear pocket outlines the swallowed plant against the candy bands.
+    const pocket=Math.sin(t*Math.PI);
+    const lumen=Math.min(9,3.5+meal.p.size*5)*pocket;
+    ctx.fillStyle=ink;ctx.globalAlpha=.46*pocket;
+    ctx.beginPath();ctx.ellipse(0,-lumen*.40,lumen*.90,lumen*1.28,g.bearing,0,tau);ctx.fill();
+    ctx.globalAlpha=1;
+    ctx.rotate(meal.p.lean+ease*(g.bearing+Math.PI/2-meal.p.lean));
+    ctx.scale(size*(1-.55*ease),size);
+    ctx.fillStyle=colors[meal.color];
+    ctx.fill(meal.p.size*viewScale*30<11 ? marks[meal.p.form] : shapes[meal.p.form],'evenodd');
+    ctx.restore();
+  }
+
   function render() {
     ctx.setTransform(ratio,0,0,ratio,0,0);
     ctx.fillStyle=ink;ctx.fillRect(0,0,w,h);
     ctx.fillStyle='#35313c';ctx.fill(soil);
     for (const p of beds) {
       const age=time-p.born;
-      if (age<=0) continue;
-      const pull=p.owner ? clamp(1-(Math.hypot(p.x-p.owner.x,p.y-p.owner.y)-bodyRadius(p.owner)*.65)/24) : 0;
-      const growth=clamp(age/.74);
-      const rise=1-(1-growth)**3+.19*Math.sin(Math.PI*growth);
-      const size=p.size*rise*(1-.75*pull);
+      if (age<=0) {
+        if (Number.isFinite(p.eaten) && time-p.eaten<26) {
+          ctx.setTransform(ratio,0,0,ratio,p.x*ratio,p.y*ratio);
+          ctx.fillStyle='#62514e';ctx.fillRect(-2.6,-1.8,5.2,2.3);
+        }
+        continue;
+      }
+      const growth=clamp(age/2.2);
+      const rise=1-(1-growth)**3+.12*Math.sin(Math.PI*growth);
+      const size=p.size*rise;
       const angle=p.lean+(1-growth)*.8*Math.sin(p.phase*4)+.13*Math.sin(time*1.5+p.phase+p.x/130+p.y/200);
       const c=Math.cos(angle)*ratio*size,s=Math.sin(angle)*ratio*size;
-      ctx.setTransform(c,s,-s,c,(p.x+(p.owner?p.owner.x-p.x:0)*pull)*ratio,(p.y+(p.owner?p.owner.y-p.y:0)*pull)*ratio);
+      ctx.setTransform(c,s,-s,c,p.x*ratio,p.y*ratio);
       const silhouette = p.size * viewScale * 30 < 11 ? marks[p.form] : shapes[p.form];
       ctx.fillStyle=colors[p.color];ctx.fill(silhouette,'evenodd');
     }
     ctx.setTransform(ratio,0,0,ratio,0,0);
-    for (const wave of waves) scatter(wave);
-    for (const g of grazers) eater(g);
+    for (const wave of waves) liquid(wave);
+    for (const g of grazers) {
+      eater(g);
+      for (const meal of g.mouthfuls) swallow(g,meal);
+    }
   }
 
   function resize() {
@@ -332,7 +426,10 @@
     w=Math.max(1,innerWidth/scale);h=Math.max(1,innerHeight/scale);
     ratio=Math.min(Math.min(2,devicePixelRatio||1)*scale,Math.sqrt(3200000/(w*h)));
     canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
-    if (!oldW) field();
+    if (!oldW) {
+      field();
+      for (let i=0;i<60;i++) update(.08);
+    }
     else {
       for (const item of [...beds,...grazers,...waves]) {
         item.x*=w/oldW;item.y*=h/oldH;

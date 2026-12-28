@@ -840,8 +840,8 @@ window.HMC_MANIFEST = {
       "category": "nature",
       "type": "generative",
       "thumbnail": "thumbnail.jpg",
-      "description": "Tiny grazers gather plants across a wide field. Each meal swells their soft, banded bodies until they burst and sow new plants in the color of their outermost layer.",
-      "updated": "2026-12-26"
+      "description": "Banded amoebas swallow plants and leave bare paths through the field. They swell slowly, then spill into pools that seed nearby ground in their final color.",
+      "updated": "2026-12-29"
     }
   ]
 };
