@@ -145,11 +145,10 @@
       seed: seed >>> 0,
       tick: 0,
       releaseAt: -10000,
-      phase: 'enter',
+      phase: 'ready',
       phaseAt: 0,
       camera: 0,
-      order: [],
-      moves: [],
+      cells: Array(WORD.length).fill(null),
       rails: [],
       bodies: [],
       behind: null,
@@ -167,8 +166,9 @@
         letter: WORD[i],
         mass: MASS[WORD[i]],
         slot,
+        cell: i,
         x: slot,
-        y: s.rackY - size * (1.6 + ((i * 7) % 11) * 0.09),
+        y: s.rackY + size * 0.66,
         hw: size * 0.52,
         hh: size * 0.42,
         growth: 0,
@@ -176,7 +176,7 @@
         jumpAt: 0,
         vx: 0,
         vy: 0,
-        mode: 'enter',
+        mode: 'tank',
         drive: 0,
         support: null,
         speed: (portrait ? 93 : 147) * (0.83 + ((i * 7) % 11) * 0.04),
@@ -187,14 +187,8 @@
         facing: 1,
         arrived: false,
         hits: 0,
-        dropAt: 0,
+        feedAt: 0,
       });
-    }
-    const order = shuffle(s);
-    let next = 1;
-    for (const i of order) {
-      s.bodies[i].dropAt = next;
-      next += 4 + Math.floor(random(s) * 8);
     }
     s.ahead = preview(s);
     return s;
@@ -235,34 +229,25 @@
   function resize(s, aspect, compact = aspect < 0.94) {
     if (Math.abs(s.w / s.h - aspect) < 1e-9 && s.compact === compact) return s;
     const next = create(aspect < 0.94, s.firstSeed, aspect, s.level, compact);
-    for (const key of [
-      'tick',
-      'seed',
-      'releaseAt',
-      'phase',
-      'phaseAt',
-      'order',
-      'moves',
-      'behind',
-    ])
-      next[key] = s[key];
+    for (const key of ['tick', 'seed', 'releaseAt', 'phase', 'phaseAt', 'behind']) next[key] = s[key];
+    next.cells = s.cells.slice();
     next.camera = (s.camera * next.h) / s.h;
     for (const [i, b] of next.bodies.entries()) {
       const old = s.bodies[i],
-        { slot, hw, speed } = b;
+        { hw, speed } = b;
+      const slot = cellX(next, old.cell);
       Object.assign(b, old, { slot, hw, speed, hh: (old.hh * next.size) / s.size, support: null });
       b.x = (old.x * next.w) / s.w;
       b.y = (old.y * next.h) / s.h;
-      if (b.mode === 'rack' || b.mode === 'enter') {
-        b.x = slot;
-        if (b.mode === 'rack') b.y = feet(next, b, next.rackY);
+      if (b.mode !== 'maze') {
+        const upper = next.phase === 'ready' || next.phase === 'release';
+        const lip = upper ? next.rackY : next.goalY;
+        b.x = slot + ((old.x - old.slot) * next.size) / s.size;
+        b.y = lip + ((old.y - (upper ? s.rackY : s.goalY)) * next.size) / s.size;
+      } else {
+        b.x = clamp(b.x, b.hw + next.railWidth / 2, next.w - b.hw - next.railWidth / 2);
+        b.y = Math.min(b.y, feet(next, b, next.goalY));
       }
-      if (b.arrived) {
-        b.x = next.center + ((old.x - s.center) * next.pitch) / s.pitch;
-        b.y = next.goalY - ((s.goalY - old.y) * next.size) / s.size;
-      }
-      b.x = clamp(b.x, b.hw + next.railWidth / 2, next.w - b.hw - next.railWidth / 2);
-      if (s.phase === 'run') b.y = Math.min(b.y, feet(next, b, next.goalY));
     }
     for (const b of next.bodies) {
       if (b.climbing) {
@@ -341,8 +326,8 @@
     const horizontal = px < py;
     const nx = horizontal ? Math.sign(dx) || 1 : 0,
       ny = horizontal ? 0 : Math.sign(dy) || 1;
-    const ia = a.mode === 'rack' ? 0 : 1 / a.mass,
-      ib = b.mode === 'rack' ? 0 : 1 / b.mass;
+    const ia = a.mode === 'maze' ? 1 / a.mass : 0,
+      ib = b.mode === 'maze' ? 1 / b.mass : 0;
     if (!ia && !ib) return 0;
     const correction = ((horizontal ? px : py) + 0.001) / (ia + ib);
     a.x -= nx * correction * ia;
@@ -387,47 +372,67 @@
     }
   }
 
-  // Adjacent out-of-order runners exchange places. One jumps while the other
-  // runs underneath. Independent pairs can pass on the same beat.
-  function nextPass(s) {
-    s.moves = [];
-    for (let j = 0; j < s.order.length - 1; j++) {
-      if (s.order[j] < s.order[j + 1]) continue;
-      s.moves.push(j);
-      j++;
+  function cellX(s, i) {
+    return s.center + (i - (WORD.length - 1) / 2) * s.pitch;
+  }
+
+  function openCell(s, x) {
+    let closest = -1;
+    for (let i = 0; i < s.cells.length; i++) {
+      if (s.cells[i] !== null) continue;
+      if (closest < 0 || Math.abs(cellX(s, i) - x) < Math.abs(cellX(s, closest) - x)) closest = i;
     }
-    phase(s, s.moves.length ? 'sort' : 'read');
+    return closest;
+  }
+
+  function feed(s, b, cell) {
+    s.cells[cell] = b.i;
+    b.cell = cell;
+    b.slot = cellX(s, cell);
+    b.entryOffset = (b.x - b.slot) / s.size;
+    b.source = b.letter;
+    b.feedAt = s.tick;
+    b.mode = 'feed';
+    b.vx = b.vy = b.lean = 0;
+    b.support = null;
+    b.climbing = false;
+  }
+
+  function processTank(s, b) {
+    const age = s.tick - b.feedAt;
+    const t = ease(age / 63);
+    b.growth = 1 - t;
+    b.hh = s.size * (0.42 + 0.12 * b.growth);
+    b.x = b.slot + b.entryOffset * s.size * (1 - ease(age / 15));
+    b.y = feet(s, b, s.goalY) * (1 - t) + (s.goalY + s.size * 0.66) * t;
+    if (age >= 84 && b.mode === 'feed') {
+      b.mode = 'press';
+      b.letter = WORD[b.cell];
+      b.mass = MASS[b.letter];
+    }
+    if (age >= 162) b.mode = 'tank';
   }
 
   function choreography(s) {
     const age = s.tick - s.phaseAt;
-    if (s.phase === 'sort') {
-      const t = Math.min(1, age / 76);
-      const across = ease((t - 0.23) / 0.53);
-      const lift = ease(t / 0.23) * (1 - ease((t - 0.76) / 0.24));
-      for (const j of s.moves) {
-        const a = s.bodies[s.order[j]],
-          b = s.bodies[s.order[j + 1]];
-        const x = s.bodies[j].slot;
-        a.x = x + across * s.pitch;
-        b.x = x + (1 - across) * s.pitch;
-        a.y = feet(s, a, s.goalY) - lift * s.size * (1.16 + 0.24 * Math.sin(Math.PI * across));
-        b.y = feet(s, b, s.goalY);
-        a.facing = 1;
-        b.facing = -1;
-        a.stride += DT * 18;
-        b.stride += DT * 22;
-        if (t === 1) [s.order[j], s.order[j + 1]] = [s.order[j + 1], s.order[j]];
+    if (s.phase === 'ready') {
+      if (age >= 165) {
+        shuffle(s).forEach((i, rank) => {
+          s.bodies[i].liftAt = rank * 4;
+        });
+        phase(s, 'release');
       }
-      if (t === 1) nextPass(s);
-    } else if (s.phase === 'read') {
+    } else if (s.phase === 'release') {
       for (const b of s.bodies) {
-        b.growth = 1 - ease(age / 37);
-        b.hh = s.size * (0.42 + 0.12 * b.growth);
-        b.x = b.slot;
-        b.y = feet(s, b, s.goalY);
+        const t = clamp((age - b.liftAt) / 66, 0, 1);
+        b.y =
+          (s.rackY + 0.66 * s.size) * (1 - ease(t)) +
+          feet(s, b, s.rackY) * ease(t) -
+          0.63 * s.size * Math.sin(Math.PI * t) ** 2;
       }
-      if (age >= 214) phase(s, 'pan');
+      if (age >= 103) startRun(s);
+    } else if (s.phase === 'read') {
+      if (age >= 195) phase(s, 'pan');
     } else if (s.phase === 'pan') {
       s.camera = s.travel * ease(age / PAN_TICKS);
       if (age >= PAN_TICKS) {
@@ -450,13 +455,14 @@
         s.courseName = s.ahead.courseName;
         s.ahead = preview(s);
         for (const b of s.bodies) {
-          b.mode = 'rack';
+          b.mode = 'tank';
           b.arrived = false;
           b.support = null;
-          b.y = feet(s, b, s.rackY);
+          b.y = s.rackY + s.size * 0.66;
           b.vx = 0;
           b.vy = 0;
         }
+        s.cells.fill(null);
         phase(s, 'ready');
       }
     }
@@ -464,74 +470,71 @@
 
   function step(s) {
     s.tick++;
-    if (['sort', 'read', 'pan'].includes(s.phase)) {
+    if (s.phase !== 'run') {
       choreography(s);
       return;
     }
-    if (s.phase === 'ready') {
-      if (s.tick - s.phaseAt < 170) return;
-      startRun(s);
-    }
-    const landed = s.bodies.filter(b => b.arrived).sort((a, b) => a.x - b.x || a.i - b.i);
-    landed.forEach((b, i) => {
-      b.mark = s.center + (i - (landed.length - 1) / 2) * s.pitch;
-    });
     for (const b of s.bodies) {
-      if (b.mode === 'rack' || (b.mode === 'enter' && s.tick < b.dropAt)) continue;
+      if (b.mode !== 'maze') {
+        if (b.mode !== 'tank') processTank(s, b);
+        continue;
+      }
       const support = b.support;
       b.support = null;
-      if (b.mode === 'maze') {
-        b.growth = clamp((s.tick - s.releaseAt - b.growAfter) / 55, 0, 1);
-        b.hh = s.size * (0.42 + 0.12 * b.growth);
-        if (b.arrived) {
-          const target = clamp((b.mark - b.x) * 10, -b.speed * 1.4, b.speed * 1.4);
-          b.vx += clamp(target - b.vx, -8, 8);
-          if (Math.abs(target) > 3) b.facing = Math.sign(target);
-        } else {
-          const ladder = s.ladder;
-          const sole = b.y + b.hh + s.railWidth / 2;
-          if (
-            !b.usedLadder &&
-            !b.climbing &&
-            Math.abs(b.x - ladder.x) < 0.39 * s.size &&
-            sole >= ladder.top - 2 &&
-            sole < ladder.bottom - 0.5 * s.size &&
-            b.vy >= 0
-          ) {
-            b.climbing = true;
+      b.growth = clamp((s.tick - s.releaseAt - b.growAfter) / 55, 0, 1);
+      b.hh = s.size * (0.42 + 0.12 * b.growth);
+      if (b.arrived) {
+        const target = clamp(
+          (cellX(s, openCell(s, b.x)) - b.x) * 10,
+          -b.speed * 1.4,
+          b.speed * 1.4
+        );
+        b.vx += clamp(target - b.vx, -8, 8);
+        if (Math.abs(target) > 3) b.facing = Math.sign(target);
+      } else {
+        const ladder = s.ladder;
+        const sole = b.y + b.hh + s.railWidth / 2;
+        if (
+          !b.usedLadder &&
+          !b.climbing &&
+          Math.abs(b.x - ladder.x) < 0.39 * s.size &&
+          sole >= ladder.top - 2 &&
+          sole < ladder.bottom - 0.5 * s.size &&
+          b.vy >= 0
+        ) {
+          b.climbing = true;
+        }
+        if (b.climbing) {
+          // Match the rung line and control the descent, including after a bump.
+          b.vx = clamp((ladder.x - b.x) * 13, -b.speed, b.speed);
+          b.vy = s.size * 2.6 * (1 + 0.28 * Math.sin(b.stride));
+          b.facing = ladder.side;
+          if (sole >= ladder.bottom - 1.5 || support?.id === 'ladder-foot') {
+            b.climbing = false;
+            b.usedLadder = true;
           }
-          if (b.climbing) {
-            // Match the rung line and control the descent, including after a bump.
-            b.vx = clamp((ladder.x - b.x) * 13, -b.speed, b.speed);
-            b.vy = s.size * 2.6 * (1 + 0.28 * Math.sin(b.stride));
-            b.facing = ladder.side;
-            if (sole >= ladder.bottom - 1.5 || support?.id === 'ladder-foot') {
-              b.climbing = false;
-              b.usedLadder = true;
-            }
-          } else {
-            const onTop = sole < s.rackY + 0.48 * s.size;
-            const drive = onTop
-              ? b.slot < s.center
-                ? -1
-                : 1
-              : support?.drive || (b.x < s.center ? 1 : -1);
-            const onSlide = support?.kind === 'chute';
-            b.facing = drive;
-            // Runners brake in flight over the receiving platform. A grounded
-            // runner follows its deck to the open end, even after a collision.
-            const speed = support?.id === 'chute-head' ? b.speed * 0.78 : b.speed;
-            const target = drive * speed * b.growth * (onSlide ? 1.65 : 1);
-            const acceleration = support ? 680 : onTop ? 210 : 270;
-            b.vx += clamp(target - b.vx, -DT * acceleration, DT * acceleration);
-            if (
-              b.growth === 1 &&
-              s.tick >= b.jumpAt &&
-              (support?.kind === 'shelf' || support?.id === 'ladder-foot')
-            ) {
-              b.vy = -115 - 55 * random(s);
-              b.jumpAt = s.tick + 125 + Math.floor(random(s) * 220);
-            }
+        } else {
+          const onTop = sole < s.rackY + 0.48 * s.size;
+          const drive = onTop
+            ? b.slot < s.center
+              ? -1
+              : 1
+            : support?.drive || (b.x < s.center ? 1 : -1);
+          const onSlide = support?.kind === 'chute';
+          b.facing = drive;
+          // Runners brake in flight over the receiving platform. A grounded
+          // runner follows its deck to the open end, even after a collision.
+          const speed = support?.id === 'chute-head' ? b.speed * 0.78 : b.speed;
+          const target = drive * speed * b.growth * (onSlide ? 1.65 : 1);
+          const acceleration = support ? 680 : onTop ? 210 : 270;
+          b.vx += clamp(target - b.vx, -DT * acceleration, DT * acceleration);
+          if (
+            b.growth === 1 &&
+            s.tick >= b.jumpAt &&
+            (support?.kind === 'shelf' || support?.id === 'ladder-foot')
+          ) {
+            b.vy = -115 - 55 * random(s);
+            b.jumpAt = s.tick + 125 + Math.floor(random(s) * 220);
           }
         }
       }
@@ -549,7 +552,7 @@
       let residual = 0;
       if (pass < 96)
         for (const b of s.bodies) {
-          if (b.mode === 'rack') continue;
+          if (b.mode !== 'maze') continue;
           for (const r of s.rails) {
             residual = Math.max(residual, hitRail(b, r));
           }
@@ -563,34 +566,19 @@
     }
 
     for (const b of s.bodies) {
-      if (b.support && b.fallSpeed > 140 && (b.mode === 'enter' || b.mode === 'maze')) {
+      if (b.support && b.fallSpeed > 140 && b.mode === 'maze') {
         b.landTick = s.tick;
         b.impact = Math.min(0.13, b.fallSpeed / 3400);
-      }
-      if (b.mode === 'enter' && b.support?.kind === 'shelf' && Math.abs(b.vy) < 25) {
-        b.mode = 'rack';
-        b.y = feet(s, b, s.rackY);
-        b.vx = b.vy = 0;
       }
       if (b.mode !== 'maze') continue;
       const r = b.support;
       if (r?.kind === 'goal' || (r === RUNNER && b.y > s.goalY - s.size * 2.4)) b.arrived = true;
-    }
-    if (s.phase === 'enter' && s.bodies.every(b => b.mode === 'rack')) phase(s, 'ready');
-    if (
-      landed.length === WORD.length &&
-      landed.every(b => Math.abs(b.x - b.mark) < 0.6 && Math.abs(b.y - feet(s, b, s.goalY)) < 0.6)
-    ) {
-      s.order = landed.map(b => b.i);
-      for (const b of landed) {
-        b.mode = 'line';
-        b.x = b.mark;
-        b.y = feet(s, b, s.goalY);
-        b.vx = b.vy = 0;
-        b.lean = 0;
+      if (r?.kind === 'goal') {
+        const cell = openCell(s, b.x);
+        if (cell >= 0 && Math.abs(b.x - cellX(s, cell)) < s.size * 0.16) feed(s, b, cell);
       }
-      nextPass(s);
     }
+    if (s.bodies.every(b => b.mode === 'tank')) phase(s, 'read');
   }
 
   function poke(s, x, y) {

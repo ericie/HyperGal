@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f2f1e9" />
     <meta
       name="description"
-      content="Ten letters run off the ends of a platform, ride a chute or climb down a ladder, and hop back into HYPERMEDIA on the line below. The camera follows them down."
+      content="HYPERMEDIA pops out of ten glass tanks and scatters down a chute and ladder. The saws on each receiving tank cut the incoming letter into strips and press it into place in the word."
     />
     <title>Hypermedia Title 01 · Hypermedia Club</title>
     <style>
@@ -270,7 +270,7 @@
       id="stage"
       class="stage"
       tabindex="0"
-      aria-label="HYPERMEDIA. Ten letters form a word on the upper platform, take the chute or climb down the ladder, and hop into reading order on the lower platform. The view follows the word down to the next maze. Tap a runner to give it a shove. Press N for a new maze or R, Space or Enter to replay."
+      aria-label="HYPERMEDIA. Ten letters spell HYPERMEDIA inside glass tanks. They pop out, take the chute or ladder, and run into ten saw-toothed tanks below. Each tank shreds its runner and forms the letter for its place in the word. The view follows the word down to the next maze. Tap a runner to give it a shove. Press N for a new maze or R, Space or Enter to replay."
     >
       <h1 class="sr-only">Hypermedia</h1>
       <svg id="machine" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
@@ -291,7 +291,7 @@
       </section>
     </main>
 
-    <script src="maze.js?v=chutes-and-ladders"></script>
+    <script src="maze.js?v=letter-tanks"></script>
     <script>
       (() => {
         'use strict';
@@ -627,7 +627,7 @@
             I: [34, 66, '#68bd67'],
             A: [24, 76, C.blue],
           };
-          let state, cast, drawnLevel;
+          let state, cast, blades, drawnLevel;
           let frame = 0,
             previous = null,
             bank = 0,
@@ -660,42 +660,142 @@
             return add(parent, 'circle', { cx: x, cy: y, r, fill, stroke: iron, 'stroke-width': 1.65 });
           }
 
-          function platform(bed, y) {
-            const { center, pitch, railWidth, size } = state;
+          function tankBank(bed, front, y, row) {
+            const { pitch, center, size, railWidth } = state;
             const { x1, x2 } = state.rails[0];
-            const l = center - 5 * pitch,
-              r = center + 5 * pitch;
-            stroke(bed, `M${x1} ${y}H${x2}`, iron, railWidth);
-            const depth = size * 0.2;
-            add(bed, 'path', {
-              d: `M${l} ${y}H${r}l${-depth} ${depth}H${l + depth}Z`,
-              fill: '#b6bfae',
+            const left = center - 5 * pitch,
+              width = 10 * pitch;
+            const bank = add(bed, 'g', { transform: `translate(${left} ${y})` });
+            const depth = size * 1.17;
+            stroke(bed, `M${x1} ${y}H${left} M${left + width} ${y}H${x2}`, iron, railWidth);
+            add(bank, 'rect', {
+              x: 0,
+              y: 0,
+              width,
+              height: depth,
+              rx: size * 0.1,
+              fill: '#e2e7da',
+              stroke: steel,
+              'stroke-width': size * 0.055,
             });
-            stroke(bed, `M${l} ${y}H${r}`, iron, railWidth);
-            // Two brass stops bracket the line of type on every landing.
-            for (const x of [l + depth, r - depth])
-              add(bed, 'circle', { cx: x, cy: y + depth * 0.45, r: depth * 0.23, fill: '#b68742' });
+            stroke(bank, `M${size * 0.1} ${depth}h${width - size * 0.2}`, iron, size * 0.09);
+            for (let i = 0; i < 10; i++) {
+              const x = i * pitch;
+              if (i) stroke(bank, `M${x} 0V${depth}`, steel, size * 0.042);
+              stroke(bank, `M${x + pitch * 0.09} ${size * 0.19}v${size * 0.44}`, '#f7f8ee', size * 0.055);
+              stroke(
+                bank,
+                `M${x + pitch * 0.21} ${depth - size * 0.06}h${pitch * 0.58}`,
+                '#9ca99a',
+                size * 0.055
+              );
+            }
+            // Opposed toothed bars reciprocate behind the end caps.
+            const mouth = add(front, 'svg', {
+              x: left,
+              y: y - size * 0.21,
+              width,
+              height: size * 0.34,
+              overflow: 'hidden',
+            });
+            const tooth = pitch / 3.5,
+              h = size * 0.215;
+            for (const back of [true, false]) {
+              const teeth = Array.from(
+                { length: 39 },
+                (_, i) => `l${tooth * (back ? 0.26 : 0.72)} ${-h}l${tooth * (back ? 0.74 : 0.28)} ${h}`
+              ).join(' ');
+              const bar = add(mouth, 'path', {
+                d: `M${-2 * tooth} ${back ? h : h * 1.26} ${teeth}v${size * 0.045}H${-2 * tooth}Z`,
+                fill: back ? brass : iron,
+              });
+              blades.push({ bar, back, row, tooth });
+            }
           }
+
+          const cuts = 6;
+          const unit = t => Math.max(0, Math.min(1, t));
+          const smooth = t => {
+            t = unit(t);
+            return t * t * (3 - 2 * t);
+          };
 
           function build() {
             art.replaceChildren();
             drawnLevel = state.level;
+            blades = [];
+            const defs = add(art, 'defs', {});
+            for (const ch of Object.keys(legs)) glyphBuilders[ch](add(defs, 'g', { id: 'die-' + ch }));
+            for (let i = 0; i < cuts; i++) {
+              const clip = add(defs, 'clipPath', { id: 'ribbon-' + i });
+              add(clip, 'rect', { x: (i * 100) / cuts, y: 0, width: 100 / cuts + 0.03, height: 100 });
+            }
+            add(add(defs, 'clipPath', { id: 'glass' }), 'rect', { x: 1, y: 3, width: 98, height: 110 });
+            add(add(defs, 'clipPath', { id: 'above-mouth' }), 'rect', {
+              x: 0,
+              y: -state.h,
+              width: state.w,
+              height: state.h + state.goalY,
+            });
             const bed = add(art, 'g', {});
-            platform(bed, state.rackY);
-            platform(bed, state.goalY);
-            platform(bed, state.goalY + state.travel);
+            const front = el('g', {});
+            tankBank(bed, front, state.rackY, state.level);
+            tankBank(bed, front, state.goalY, state.level + 1);
+            tankBank(bed, front, state.goalY + state.travel, state.level + 2);
             if (state.behind) buildCourse(state.behind, -state.travel);
             buildCourse(state, 0);
             buildCourse(state.ahead, state.travel);
             const players = add(art, 'g', {});
             cast = state.bodies.map(b => {
-              const root = add(players, 'g', { 'data-letter': b.letter });
-              const [left, right, color] = legs[b.letter];
-              const shoes = [left, right].map(() => stroke(root, '', color, 5.8));
-              const face = add(root, 'g', {});
-              glyphBuilders[b.letter](face);
-              return { root, face, shoes };
+              const above = add(players, 'g', {});
+              const root = add(above, 'g', {});
+              const shoes = [0, 1].map(() => stroke(root, '', legs[b.letter][2], 5.8));
+              const face = add(root, 'use', { href: '#die-' + b.letter });
+              const press = add(players, 'g', { visibility: 'hidden' });
+              const window = add(press, 'g', { 'clip-path': 'url(#glass)' });
+              const strips = Array.from({ length: cuts }, (_, i) => {
+                const part = add(window, 'g', {});
+                const mask = add(part, 'g', { 'clip-path': `url(#ribbon-${i})` });
+                return { part, ink: add(mask, 'use', {}) };
+              });
+              return { above, root, face, shoes, press, strips };
             });
+            art.append(front);
+          }
+
+          function drawPress(v, b, s) {
+            const age = s.tick - b.feedAt;
+            const cutting = b.mode === 'feed';
+            v.press.setAttribute(
+              'transform',
+              `translate(${b.slot - s.size / 2} ${s.goalY}) scale(${s.size / 100})`
+            );
+            for (const [i, { part, ink }] of v.strips.entries()) {
+              const lane = i - (cuts - 1) / 2;
+              let x,
+                y,
+                height,
+                tilt = 0;
+              if (cutting) {
+                const bite = smooth((age - 12) / 28);
+                const crush = smooth((age - 35 - i * 2) / 35);
+                height = 1 - 0.96 * crush;
+                x = ((b.x - b.slot) * 100) / s.size + bite * (1 - crush) * Math.sin(age * 0.18 + i * 2) * 3.4;
+                tilt = Math.sin(i * 2.4 + 0.6) * 7 * bite * (1 - crush);
+                const top = ((b.y - s.goalY) * 100) / s.size - 50;
+                y = top * (1 - crush) + (106 - 90 * height) * crush + lane * 4.4 * bite * (1 - crush);
+              } else {
+                const form = smooth((age - 84 - 2.6 * Math.abs(lane)) / 59);
+                height = 0.04 + 0.96 * form;
+                x = 0;
+                y = 106 - 90 * height;
+              }
+              ink.setAttribute('href', '#die-' + b.letter);
+              part.setAttribute(
+                'transform',
+                `translate(${x} ${y}) scale(1 ${height}) rotate(${tilt} ${((i + 0.5) * 100) / cuts} 82)`
+              );
+            }
           }
 
           function buildCourse(board, offset) {
@@ -752,20 +852,24 @@
             const s = state;
             if (drawnLevel !== s.level) build();
             art.setAttribute('viewBox', `0 ${s.camera} ${s.w} ${s.h}`);
+            for (const { bar, back, row, tooth } of blades) {
+              const shift = Math.sin(s.tick * 0.13 + row * 1.7) * tooth * 0.38;
+              bar.setAttribute('transform', `translate(${back ? shift : -shift} 0)`);
+            }
             for (const b of s.bodies) {
-              const v = cast[b.i],
-                still = motion.matches;
-              const running = b.mode === 'maze' || (b.mode === 'line' && s.phase === 'sort');
-              const passing =
-                s.phase === 'sort' && s.moves.some(j => s.order[j] === b.i || s.order[j + 1] === b.i);
-              const stride = passing
-                ? 0.8
-                : running
-                ? b.support
-                  ? Math.min(1, Math.abs(b.vx) / 45)
-                  : 0.72
-                : 0;
+              const v = cast[b.i];
+              const pressing = b.mode === 'press' || b.mode === 'feed';
+              v.press.setAttribute('visibility', pressing ? 'visible' : 'hidden');
+              if (pressing) drawPress(v, b, s);
+              v.root.setAttribute('visibility', b.mode === 'press' ? 'hidden' : 'visible');
+              if (b.mode === 'feed') v.above.setAttribute('clip-path', 'url(#above-mouth)');
+              else v.above.removeAttribute('clip-path');
+              v.root.setAttribute('data-letter', b.letter);
+              v.face.setAttribute('href', '#die-' + b.letter);
+              const running = b.mode === 'maze';
+              const stride = running ? (b.support ? Math.min(1, Math.abs(b.vx) / 45) : 0.72) : 0;
               for (let i = 0; i < 2; i++) {
+                v.shoes[i].setAttribute('stroke', legs[b.letter][2]);
                 v.shoes[i].setAttribute('visibility', b.growth > 0 ? 'visible' : 'hidden');
                 v.shoes[i].setAttribute('transform', `translate(0 86) scale(1 ${b.growth}) translate(0 -86)`);
                 const a = legs[b.letter][i],
@@ -783,10 +887,10 @@
                 b.lean * 30 +
                 (b.support?.kind === 'chute' ? -b.facing * 9 : running ? b.facing * stride * 2.5 : 0);
               v.face.setAttribute('transform', `translate(0 86) skewX(${-lean}) translate(0 -86)`);
-              const x = still ? b.slot : b.x;
-              let y = still ? s.rackY - b.hh - s.railWidth / 2 : b.y;
+              const x = b.x;
+              let y = b.y;
               const ageAtLanding = Math.min(1, (s.tick - b.landTick) / 20);
-              const squash = still ? 0 : b.impact * Math.sin(Math.PI * ageAtLanding) * (1 - ageAtLanding);
+              const squash = !running ? 0 : b.impact * Math.sin(Math.PI * ageAtLanding) * (1 - ageAtLanding);
               y += b.hh * squash;
               const sx = (s.size / 100) * (1 + squash * 0.4);
               const sy = (s.size / 100) * (1 - squash);
