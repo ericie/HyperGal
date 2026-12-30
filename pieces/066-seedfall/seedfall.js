@@ -142,7 +142,7 @@
     return {x:0, y:0, angle, bearing:angle, pace:0, flex:0, intakeSide:0,
       limit, meals, mass:meals, pigments:[], mouthfuls:[], rethink:0,
       base, steps, stride, hue:wrapColor(base+stride*steps), target:null, pulse:0, charge:0,
-      speed:random(42,61), phase:random(0,tau), bulk:random(86,108), lobes:2+choose(3), stretch:random(.91,1.22), rest:0, bite:0};
+      speed:random(42,61), phase:random(0,tau), bulk:random(86,108), lobes:2+choose(3), stretch:random(.91,1.22), rest:0, bite:0, trail:[]};
   }
 
   function acquire(g) {
@@ -250,6 +250,34 @@
     g.hue=wrapColor(g.base+g.stride*g.steps);
   }
 
+  // Keep a bounded memory of where each grazer has genuinely fed. The trail
+  // outlives the body and the cut-stem animation, so the field records the
+  // slow work of grazing without accumulating unbounded geometry.
+  function recordTrail(g) {
+    if (g.meals+g.mouthfuls.length<=0) return;
+    const n=g.trail.length;
+    if (n>=2 && Math.hypot(g.x-g.trail[n-2],g.y-g.trail[n-1])<10) return;
+    g.trail.push(g.x,g.y);
+    if (g.trail.length>480) g.trail.splice(0,2);
+  }
+
+  function drawTrails() {
+    ctx.save();
+    ctx.strokeStyle='#53605b';
+    ctx.globalAlpha=.48;
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    for (const g of grazers) {
+      if (g.trail.length<4) continue;
+      ctx.lineWidth=Math.max(4,Math.min(20,bodyRadius(g)*.18));
+      ctx.beginPath();
+      ctx.moveTo(g.trail[0],g.trail[1]);
+      for (let i=2;i<g.trail.length;i+=2) ctx.lineTo(g.trail[i],g.trail[i+1]);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function update(dt) {
     time+=dt;
     for (const g of grazers) {
@@ -293,6 +321,7 @@
       g.pace+=(desired-g.pace)*(-Math.expm1(-dt*1.8));
       const step=Math.min(Math.hypot(dx,dy),g.pace*dt);
       g.x+=step*Math.cos(g.angle); g.y+=step*Math.sin(g.angle);
+      recordTrail(g);
       g.bite-=dt;
       if (g.bite<=0) takeBite(g);
     }
@@ -498,6 +527,7 @@
       ctx.fillStyle=foliage[p.color];ctx.fill(silhouette,'evenodd');
     }
     ctx.setTransform(ratio,0,0,ratio,0,0);
+    drawTrails();
     for (const wave of waves) liquid(wave);
     for (const g of grazers) {
       eater(g);
