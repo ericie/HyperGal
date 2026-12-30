@@ -840,8 +840,8 @@ window.HMC_MANIFEST = {
       "category": "nature",
       "type": "generative",
       "thumbnail": "thumbnail.jpg",
-      "description": "Banded amoebas swallow plants and leave bare paths through the field. They swell slowly, then spill into pools that seed nearby ground in their final color.",
-      "updated": "2026-12-29"
+      "description": "Banded amoebas graze curved beds of plants, leaving trails of cut stems. As each body fills, its layers stretch into pools. New shoots emerge in the color of its outer band.",
+      "updated": "2026-12-31"
     }
   ]
 };
