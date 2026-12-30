@@ -216,6 +216,8 @@
         rx:Math.sqrt(high-low)*random(.41,.53), ry:Math.sqrt(high-low)*random(.44,.59)};
     });
     const wave={x:g.x,y:g.y,angle,radius,age:0,pools,hue:g.hue,
+      // The narrower end releases first. Let the far neck stay attached for a beat.
+      leadingLeft:left+1<=1-right,left,right,
       skin:{...g},released:time,seeds:[],index:0,sx:1,sy:1};
     const cos=Math.cos(angle),sin=Math.sin(angle);
     for (const pool of pools) {
@@ -374,12 +376,16 @@
           const arc=Math.sqrt(Math.max(0,1-local*local));
           // Pinch to zero along two lines of material before the lobes move apart.
           const share=portion>=.999999 ? 1 : Math.min(1,cross/Math.sqrt(Math.max(.000001,1-u*u)));
+          const along=smooth((u-wave.left)/(wave.right-wave.left));
+          const delay=.42*(wave.leadingLeft?along:1-along);
+          const pinch=smooth((wave.age-delay)/.94);
+          const drift=smooth((wave.age-.94-delay)/.82);
           const joinedX=1.23*u;
           const dropX=section.x+section.rx*(local*pose.settle+section.bias*(1-pose.settle));
-          x=mix(u,joinedX,pose.pinch)+pose.drift*(dropX-joinedX);
+          x=mix(u,joinedX,pinch)+drift*(dropX-joinedX);
           const edgeLean=section.cant*local+.12*section.bias*(1-local*local);
-          mid=mix(mid,.075*u,pose.pinch)+pose.drift*(section.y-.075*u+edgeLean*pose.settle);
-          half=mix(half,section.ry*arc*(1+section.bias*local)*share*pose.settle,pose.pinch);
+          mid=mix(mid,.075*u,pinch)+drift*(section.y-.075*u+edgeLean*pose.settle);
+          half=mix(half,section.ry*arc*(1+section.bias*local)*share*pose.settle,pinch);
         }
         bankX[i]=x; lowerBank[i]=mid+half;
         if (i===0) ctx.moveTo(x,mid-half);
@@ -403,9 +409,7 @@
     const pose={roll:.8*Math.sin(clock*.65)+g.phase,mouth:g.pulse*.18,
       strain:.25*smooth((progress-.93)/.07)+.75*smooth(g.charge/1.55),
       tilt:Math.cos(g.phase),slant:.6*Math.sin(g.phase),
-      pinch:wave?smooth(wave.age/1.05):0,
-      drift:wave?smooth((wave.age-1.05)/.85):0,
-      settle:wave?1-.97*smooth((wave.age-1.9)/1.35):1};
+      settle:wave?1-.97*smooth((wave.age-2.03)/1.22):1};
     ctx.save();
     ctx.translate(wave?wave.x:g.x,wave?wave.y:g.y);
     if (wave) ctx.scale(wave.sx,wave.sy);
