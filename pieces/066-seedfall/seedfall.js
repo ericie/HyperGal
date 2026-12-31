@@ -263,13 +263,13 @@
 
   function drawTrails() {
     ctx.save();
-    ctx.strokeStyle='#53605b';
-    ctx.globalAlpha=.48;
+    ctx.strokeStyle='#293431';
+    ctx.globalAlpha=.72;
     ctx.lineCap='round';
     ctx.lineJoin='round';
     for (const g of grazers) {
       if (g.trail.length<4) continue;
-      ctx.lineWidth=Math.max(4,Math.min(20,bodyRadius(g)*.18));
+      ctx.lineWidth=Math.max(3,Math.min(13,bodyRadius(g)*.12));
       ctx.beginPath();
       ctx.moveTo(g.trail[0],g.trail[1]);
       for (let i=2;i<g.trail.length;i+=2) ctx.lineTo(g.trail[i],g.trail[i+1]);
